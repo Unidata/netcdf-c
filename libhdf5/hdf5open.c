@@ -2718,7 +2718,14 @@ read_hdf5_obj(hid_t grpid, const char *name,
         BAIL(H5_ITER_ERROR);
 #endif
 
-    strncpy(oinfo.oname, name, NC_MAX_NAME);
+    /* The netCDF model limits names to NC_MAX_NAME characters, which is
+     * also all the room the nc_inq_* functions have in the caller's
+     * buffer. strncpy() leaves oinfo.oname unterminated for a longer
+     * HDF5 link name, and a truncated name would not match the file
+     * anyway, so stop here instead. */
+    if (strlen(name) > NC_MAX_NAME)
+        BAIL(H5_ITER_ERROR);
+    strcpy(oinfo.oname, name);
 
     /* Add object to list, for later */
     switch(oinfo.statbuf.type)
