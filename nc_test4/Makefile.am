@@ -44,7 +44,7 @@ if HAS_PAR_FILTERS
 NC4_TESTS += tst_alignment
 endif
 
-NC4_TESTS += tst_h_strbug tst_h_refs
+NC4_TESTS += tst_h_strbug tst_h_refs tst_h_maxname
 
 # UDF self-registration plugin loading test.
 # Requires a shared library build: the test dlopen()s a .so plugin.
