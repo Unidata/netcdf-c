@@ -87,8 +87,9 @@ EOF
 }
 
 test_bad_dtype() {
-  echo "*** testing bad dtype"
-  name='bad_dtype'
+  dtype="$1"
+  echo "*** testing bad dtype \"${dtype}\""
+  name="bad_dtype$2"
   mkdir -p "${name}.zarr/id"
   cat > "${name}.zarr/.zgroup" <<-EOF
 {"zarr_format":2}
@@ -97,7 +98,7 @@ cat > "${name}.zarr/id/.zarray" <<-EOF
 {
   "chunks": [225,265],
   "compressor": null,
-  "dtype": "|O",
+  "dtype": "${dtype}",
   "fill_value": null,
   "filters": null,
   "order": "C",
@@ -109,14 +110,18 @@ EOF
   "${NCDUMP}" -h "file://${name}.zarr#mode=zarr" > ncdump_dtype_output.txt 2>&1
   ret=$?
   set -e
-  if test $ret -ne 0 && grep -q 'ERR: Unsupported data type detected in variable "id" (dtype="|O").' ncdump_dtype_output.txt; then
+  if test $ret -ne 0 && grep -q "ERR: Unsupported data type detected in variable \"id\" (dtype=\"${dtype}\")." ncdump_dtype_output.txt; then
     return 0;
   fi
   return 1;
 }
 
 # run tests
-test_bad_dtype
+test_bad_dtype '|O' 1
+# a dtype with no base type character is also rejected; ncz_dtype2nctype used
+# to scan past the end of the string in these cases
+test_bad_dtype '<' 2
+test_bad_dtype '' 3
 test_numpy_scalars
 testnoshape1
 if test "x$FEATURE_S3TESTS" = xyes && test "x$FEATURE_S3_INTERNAL" = xyes ; then
