@@ -18,7 +18,7 @@ jobs:
             name: 
                 - "Windows MSVC"
             hdf5:
-                - "1.14.3"
+                - "1.14.6"
 
             # Visual Studio + CMake
             include:
@@ -63,7 +63,7 @@ jobs:
         - name: Install Dependencies using Micromamba
           # Zlib (instead of libzlib) needed to get dev header/cmake file
           run: |
-            micromamba install --yes hdf5=${{ matrix.hdf5 }} m2-m4 libxml2 zlib
+            micromamba install --yes hdf5=${{ matrix.hdf5 }} m2-m4 libxml2 zlib unzip
           shell: bash -el {0}
 
         # Double-check something
