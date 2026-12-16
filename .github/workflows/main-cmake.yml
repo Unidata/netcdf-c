@@ -19,7 +19,7 @@ jobs:
                 - "Windows MSVC"
                 - "Windows MSVC ARM64"
             hdf5:
-                - "1.14.3"
+                - "1.14.6"
 
             # Visual Studio + CMake
             include:
@@ -76,7 +76,7 @@ jobs:
           # Zlib (instead of libzlib) needed to get dev header/cmake file
           if: runner.arch == 'X64'
           run: |
-            micromamba install --yes hdf5=${{ matrix.hdf5 }} m2-m4 libxml2 zlib
+            micromamba install --yes hdf5=${{ matrix.hdf5 }} m2-m4 libxml2 zlib m2-unzip
           shell: bash -el {0}
 
         - name: Cache HDF5 build - ARM64
