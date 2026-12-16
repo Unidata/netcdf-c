@@ -994,8 +994,10 @@ NC_infermodel(const char* path, int* omodep, int iscreate, int useparallel, void
         if((stat = NC_omodeinfer(useparallel,omode,model))) goto done;
     }
 
-    /* Phase 9: Special case for file stored in DAOS container */
-    if(isdaoscontainer(path) == NC_NOERR) {
+    /* Phase 9: Special case for file stored in DAOS container.
+       Skip this for in-memory files: there the path is only a dataset
+       name (see nc_open_mem), so it must not be probed as a file. */
+    if(!fIsSet(omode,NC_INMEMORY) && isdaoscontainer(path) == NC_NOERR) {
         /* This is a DAOS container, so immediately assume it is HDF5. */
         model->impl = NC_FORMATX_NC_HDF5;
         model->format = NC_FORMAT_NETCDF4;
