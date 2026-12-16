@@ -23,7 +23,7 @@ jobs:
     runs-on: windows-latest
     strategy:
       matrix:
-        msystem: [ MINGW64, UCRT64] #, CLANG64 ]
+        msystem: [ CLANG64, UCRT64] #, CLANG64 ]
     defaults:
       run:
         shell: msys2 {0}
@@ -113,7 +113,7 @@ jobs:
     runs-on: windows-latest
     strategy:
       matrix:
-        msystem: [ MINGW64, UCRT64] #, CLANG64 ]
+        msystem: [ CLANG64, UCRT64] #, CLANG64 ]
     defaults:
       run:
         shell: msys2 {0}
