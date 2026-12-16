@@ -26,8 +26,8 @@ jobs:
                 - name: "Windows MSVC"
                   os: windows-latest
                   generator: "-G  \"Visual Studio 17 2022\""
-                - name: "Windows MSVC ARM64"
-                  os: windows-11-arm
+                # - name: "Windows MSVC ARM64"
+                #  os: windows-11-arm
 
     name: "${{ matrix.name }}"
         
