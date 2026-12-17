@@ -10,7 +10,16 @@ set -e
 echo ""
 echo "*** Running ncdump nc_iter test."
 
-if test "x$CC" = "x" ; then CC="gcc"; fi
+#if test "x$CC" = "x" ; then CC="gcc"; fi
+
+# Nested logic for environments with cc, not gcc. 
+if test "x$CC" = "x" ; then
+  CC="gcc"
+  if ! command -v "$CC" > /dev/null 2>&1 ; then
+    CC="cc"
+  fi
+fi
+
 
 CLEANUP="iter.*"
 
