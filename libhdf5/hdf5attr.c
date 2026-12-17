@@ -830,10 +830,12 @@ NC4_HDF5_inq_attid(int ncid, int varid, const char *name, int *attnump)
  * @param ncid File and group ID.
  * @param varid Variable ID.
  * @param attnum The index number of the attribute.
- * @param name Pointer that gets name of attribute.
+ * @param name Pointer that gets name of attribute. Must be big enough
+ * to hold NC_MAX_NAME characters plus a terminating NUL.
  *
  * @return ::NC_NOERR No error.
  * @return ::NC_EBADID Bad ncid.
+ * @return ::NC_EMAXNAME Name in the file is longer than NC_MAX_NAME.
  * @author Ed Hartnett
  */
 int
@@ -851,9 +853,16 @@ NC4_HDF5_inq_attname(int ncid, int varid, int attnum, char *name)
         return retval;
     assert(att);
 
-    /* Get the name. */
+    /* Get the name. The caller's buffer only holds NC_MAX_NAME + 1
+     * bytes, and a name read from the file is not guaranteed to fit. */
     if (name)
-        strcpy(name, att->hdr.name);
+    {
+        size_t namelen = strlen(att->hdr.name);
+
+        if (namelen > NC_MAX_NAME)
+            return NC_EMAXNAME;
+        memcpy(name, att->hdr.name, namelen + 1);
+    }
 
     return NC_NOERR;
 }

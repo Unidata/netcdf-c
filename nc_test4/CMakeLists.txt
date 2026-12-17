@@ -19,7 +19,7 @@ SET(NC4_TESTS tst_dims tst_dims2 tst_dims3 tst_files tst_files4
   tst_vars4 tst_chunks tst_chunks2 tst_utf8 tst_fills tst_fills2
   tst_fillbug tst_xplatform2 tst_endian_fill tst_atts t_type
   cdm_sea_soundings tst_vl tst_atts1 tst_atts2 tst_vars2 tst_files5
-  tst_files6 tst_sync tst_h_strbug tst_h_refs tst_h_scalar tst_rename
+  tst_files6 tst_sync tst_h_strbug tst_h_refs tst_h_scalar tst_h_maxname tst_rename
   tst_rename2 tst_rename3 tst_h5_endians tst_atts_string_rewrite tst_put_vars_two_unlim_dim
   tst_hdf5_file_compat tst_fill_attr_vanish tst_rehash tst_types tst_bug324
   tst_atts3 tst_put_vars tst_elatefill tst_udf tst_udf_multi tst_udf_open_mode tst_bug1442 tst_broken_files
