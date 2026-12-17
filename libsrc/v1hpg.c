@@ -896,6 +896,8 @@ v1h_get_NC_attrarray(v1hs *gsp, NC_attrarray *ncap)
 	if(type != NC_ATTRIBUTE)
 		return EINVAL;
 
+	if (ncap->nelems > SIZE_MAX / sizeof(NC_attr *))
+		return NC_ERANGE;
 	ncap->value = (NC_attr **) malloc(ncap->nelems * sizeof(NC_attr *));
 	if(ncap->value == NULL)
 		return NC_ENOMEM;
