@@ -27,10 +27,10 @@ static void genc_defineglobalspecials(void);
 
 static void genc_defineattr(Symbol* asym);
 static void genc_definevardata(Symbol*);
-static void genc_write(Generator*,Symbol* sym, Bytebuffer* code,
-                       int rank, size_t* start, size_t* count);
-static void genc_writevar(Generator*,Symbol*,Bytebuffer*,int,size_t*,size_t*);
-static void genc_writeattr(Generator*,Symbol*,Bytebuffer*,int,size_t*,size_t*);
+static int genc_write(Generator*,Symbol* sym, Bytebuffer* code,
+                       int rank, const size_t* start, const size_t* count);
+static void genc_writevar(Generator*,Symbol*,Bytebuffer*,int,const size_t*,const size_t*);
+static void genc_writeattr(Generator*,Symbol*,Bytebuffer*,int,const size_t*,const size_t*);
 
 /*
  * Generate C code for creating netCDF from in-memory structure.
@@ -988,7 +988,7 @@ genc_defineattr(Symbol* asym)
     generator_getstate(c_generator,(void*)&oldstate);
     listfree(oldstate);
     generator_reset(c_generator,(void*)listnew());
-    generate_attrdata(asym,c_generator,(Writer)genc_write,save);
+    generate_attrdata(asym,c_generator,genc_write,save);
     bbFree(save);
 }
 
@@ -1002,25 +1002,28 @@ genc_definevardata(Symbol* vsym)
     generator_getstate(c_generator,(void*)&oldstate);
     listfree(oldstate);
     generator_reset(c_generator,(void*)listnew());
-    generate_vardata(vsym,c_generator,(Writer)genc_write,save);
+    generate_vardata(vsym,c_generator,genc_write,save);
     bbFree(save);
 }
 
-static void
+static int
 genc_write(Generator* generator, Symbol* sym, Bytebuffer* code,
-           int rank, size_t* start, size_t* count)
+           int rank, const size_t* start, const size_t* count)
 {
-    if(sym->objectclass == NC_ATT)
+    if(sym->objectclass == NC_ATT) {
 	genc_writeattr(generator,sym,code,rank,start,count);
-    else if(sym->objectclass == NC_VAR)
+	return NC_NOERR;
+    } else if(sym->objectclass == NC_VAR) {
 	genc_writevar(generator,sym,code,rank,start,count);
-    else
+	return NC_NOERR;
+    } else
 	PANIC("illegal symbol for genc_write");
+    return NC_EINVAL;
 }
 
 static void
 genc_writevar(Generator* generator, Symbol* vsym, Bytebuffer* code,
-           int rank, size_t* start, size_t* count)
+           int rank, const size_t* start, const size_t* count)
 {
     Symbol* basetype = vsym->typ.basetype;
     nc_type typecode = basetype->typ.typecode;
@@ -1132,7 +1135,7 @@ genc_writevar(Generator* generator, Symbol* vsym, Bytebuffer* code,
 
 static void
 genc_writeattr(Generator* generator, Symbol* asym, Bytebuffer* code,
-               int rank, size_t* start, size_t* count)
+               int rank, const size_t* start, const size_t* count)
 {
     Symbol* basetype = asym->typ.basetype;
     int typecode = basetype->typ.typecode;
