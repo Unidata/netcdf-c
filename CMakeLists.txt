@@ -13,7 +13,7 @@ project(netCDF
   LANGUAGES C CXX
   HOMEPAGE_URL "https://www.unidata.ucar.edu/software/netcdf/"
   DESCRIPTION "NetCDF is a set of software libraries and machine-independent data formats that support the creation, access, and sharing of array-oriented scientific data."
-  VERSION 4.10.1
+  VERSION 4.10.2
 )
 
 #####
@@ -345,6 +345,12 @@ if(NOT WIN32 AND BUILD_SHARED_LIBS)
   if("${isSystemDir}" STREQUAL "-1")
     set(CMAKE_INSTALL_RPATH "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}")
   endif("${isSystemDir}" STREQUAL "-1")
+
+  # The netcdf target is created before this block, so its RPATH
+  # properties were initialized before the variables above were set.
+  set_target_properties(netcdf PROPERTIES
+    INSTALL_RPATH "${CMAKE_INSTALL_RPATH}"
+    INSTALL_RPATH_USE_LINK_PATH TRUE)
 
 endif()
 
@@ -774,6 +780,14 @@ if (NOT NETCDF_ENABLE_S3 AND NETCDF_ENABLE_NCZARR_S3)
   set(NETCDF_ENABLE_S3 ON CACHE BOOL "NCARR S3" FORCE) # For back compatibility
 endif()
 unset(NETCDF_ENABLE_NCZARR_S3)
+
+# S3_INTERNAL requires S3. If S3_INTERNAL is explicitly enabled while S3 is not,
+# force S3 on. This mirrors configure.ac which gates S3_INTERNAL processing
+# inside "if test x$enable_s3 = xyes"].
+if(NETCDF_ENABLE_S3_INTERNAL AND NOT NETCDF_ENABLE_S3)
+  message(STATUS "NETCDF_ENABLE_S3_INTERNAL=ON requires NETCDF_ENABLE_S3; enabling automatically.")
+  set(NETCDF_ENABLE_S3 ON CACHE BOOL "Enable S3 Support" FORCE)
+endif()
 
 # If NETCDF_ENABLE_S3 is ON/TRUE, then enable NETCDF_ENABLE_NCZARR, in order to keep
 # things congruent with autotools.
@@ -1325,8 +1339,21 @@ CHECK_FUNCTION_EXISTS(mkstemp HAVE_MKSTEMP)
 CHECK_FUNCTION_EXISTS(mktemp HAVE_MKTEMP)
 CHECK_FUNCTION_EXISTS(random HAVE_RANDOM)
 CHECK_FUNCTION_EXISTS(gettimeofday  HAVE_GETTIMEOFDAY)
-CHECK_FUNCTION_EXISTS(MPI_Comm_f2c  HAVE_MPI_COMM_F2C)
-CHECK_FUNCTION_EXISTS(MPI_Info_f2c  HAVE_MPI_INFO_F2C)
+
+# See https://github.com/Unidata/netcdf-c/issues/3199
+if(MPI_FOUND)
+  # Prefer compiler-wrapper include dirs, then fall back to FindMPI's search result.
+  # Nothing can ever be easy (╯°□°）╯︵ ┻━┻
+  if(MPI_C_COMPILER_INCLUDE_DIRS)
+    set(CMAKE_REQUIRED_INCLUDES "${MPI_C_COMPILER_INCLUDE_DIRS}")
+  elseif(MPI_C_INCLUDE_DIRS)
+    set(CMAKE_REQUIRED_INCLUDES "${MPI_C_INCLUDE_DIRS}")
+  endif()
+  CHECK_SYMBOL_EXISTS(MPI_Comm_f2c "mpi.h" HAVE_MPI_COMM_F2C)
+  CHECK_SYMBOL_EXISTS(MPI_Info_f2c "mpi.h" HAVE_MPI_INFO_F2C)
+  unset(CMAKE_REQUIRED_INCLUDES)
+endif()
+
 CHECK_FUNCTION_EXISTS(memmove HAVE_MEMMOVE)
 CHECK_FUNCTION_EXISTS(getpagesize HAVE_GETPAGESIZE)
 CHECK_FUNCTION_EXISTS(sysconf HAVE_SYSCONF)
@@ -1470,8 +1497,8 @@ if(NETCDF_ENABLE_DAP4)
   add_subdirectory(libdap4)
 endif()
 
-if (NETCDF_ENABLE_DAP4 OR NETCDF_ENABLE_S3_INTERNAL OR NETCDF_ENABLE_NCZARR OR NETCDF_ENABLE_LIBXML2)
-  add_subdirectory(libncxml)
+if (NETCDF_ENABLE_DAP4 OR NETCDF_ENABLE_S3_INTERNAL)
+    add_subdirectory(libncxml)
 else()
   set(XMLPARSER "none required")
 endif()
@@ -1598,7 +1625,9 @@ endif()
 # Subdirectory CMakeLists.txt files should specify their own
 # 'install' files.
 # Including 'CPack' kicks everything off.
-include(InstallRequiredSystemLibraries)
+if(NOT CMAKE_CROSSCOMPILING)
+    include(InstallRequiredSystemLibraries)
+endif()
 configure_file(
   ${CMAKE_CURRENT_SOURCE_DIR}/FixBundle.cmake.in
   ${CMAKE_CURRENT_BINARY_DIR}/FixBundle.cmake
@@ -1933,12 +1962,14 @@ install(EXPORT netCDFTargets
 export(EXPORT netCDFTargets FILE netCDFTargets.cmake NAMESPACE netCDF::)
 
 include(CMakePackageConfigHelpers)
-cmake_path(ABSOLUTE_PATH CMAKE_INSTALL_INCLUDEDIR BASE_DIRECTORY "${CMAKE_INSTALL_PREFIX}" OUTPUT_VARIABLE netCDF_INCLUDE_DIR)
-cmake_path(ABSOLUTE_PATH CMAKE_INSTALL_LIBDIR BASE_DIRECTORY "${CMAKE_INSTALL_PREFIX}" OUTPUT_VARIABLE netCDF_LIB_DIR)
+set(netCDF_INCLUDE_DIR "${CMAKE_INSTALL_INCLUDEDIR}")
+set(netCDF_LIB_DIR "${CMAKE_INSTALL_LIBDIR}")
+set(netCDF_INSTALL_DIR ".")
 configure_package_config_file(
   "${CMAKE_CURRENT_SOURCE_DIR}/netCDFConfig.cmake.in"
   "${CMAKE_CURRENT_BINARY_DIR}/netCDFConfig.cmake"
   INSTALL_DESTINATION "${ConfigPackageLocation}"
+  PATH_VARS netCDF_INCLUDE_DIR netCDF_LIB_DIR netCDF_INSTALL_DIR
 )
 
 target_include_directories(netcdf

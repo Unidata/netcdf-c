@@ -41,9 +41,15 @@ ut_map_SOURCES = ut_map.c ${commonsrc}
 ut_mapapi_SOURCES = ut_mapapi.c ${commonsrc}
 ut_json_SOURCES = ut_json.c ${commonsrc}
 
-test_fillonlyz_SOURCES = test_fillonlyz.c ${testcommonsrc}
+# per-file unittest
+check_PROGRAMS += ut_zinfer
+ut_zinfer_SOURCES = ut_zinfer.c ${commonsrc}
+TESTS += ut_zinfer
 
-check_PROGRAMS += test_fillonlyz test_quantize test_notzarr
+test_fillonlyz_SOURCES = test_fillonlyz.c ${testcommonsrc}
+test_nczarr_max_name_SOURCES = test_nczarr_max_name.c ${testcommonsrc}
+
+check_PROGRAMS += test_fillonlyz test_quantize test_notzarr test_nczarr_max_name
 
 # Unlimited Dimension tests
 if USE_HDF5
@@ -85,6 +91,8 @@ endif
 # Unlimited Dimension tests (at least in part)
 TESTS += run_mud.sh
 TESTS += test_unlim_vars
+
+TESTS += test_nczarr_max_name
 
 if USE_HDF5
 # Unlimited Dimension tests
@@ -215,7 +223,7 @@ run_filter.sh run_filter_errors.sh \
 run_newformat.sh run_nczarr_fill.sh run_quantize.sh \
 run_jsonconvention.sh run_nczfilter.sh run_unknown.sh \
 run_scalar.sh run_strings.sh run_nulls.sh run_notzarr.sh run_external.sh run_s3_credentials.sh\
-run_unlim_io.sh run_corrupt.sh run_oldkeys.sh run_xarray_misc.sh
+run_unlim_io.sh run_corrupt.sh run_oldkeys.sh run_xarray_misc.sh run_cachetest.sh
 
 EXTRA_DIST += \
 ref_ut_map_create.cdl ref_ut_map_writedata.cdl ref_ut_map_writemeta2.cdl ref_ut_map_writemeta.cdl \
@@ -285,6 +293,7 @@ test_put_vars_two_unlim_dim.c: $(top_srcdir)/nc_test4/tst_put_vars_two_unlim_dim
 	rm -f $@
 	echo "#define TESTNCZARR" > $@
 	cat $(top_srcdir)/nc_test4/tst_put_vars_two_unlim_dim.c >> $@
+
 
 test_chunking.c: $(top_srcdir)/ncdump/tst_chunking.c
 	rm -f $@
