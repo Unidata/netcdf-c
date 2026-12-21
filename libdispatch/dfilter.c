@@ -290,6 +290,10 @@ done:
     return stat;
 }
 
+/* Level used by zstd filter 32015 when it is given no parameters
+   (ZSTD_CLEVEL_DEFAULT; see the HDF5 filter registry entry for 32015). */
+#define NC_ZSTD_DEFAULT_LEVEL 3
+
 /**
  * Turn on Zstandard compression for a variable.
  *
@@ -337,7 +341,8 @@ done:
  * @param hasfilterp Pointer that gets a 0 if Zstandard is not in use for this
  * var, and a 1 if it is. Ignored if NULL.
  * @param levelp Pointer that gets the level setting (from -131072 to 22), if
- * Zstandard is in use. Ignored if NULL.
+ * Zstandard is in use. If the filter was defined with no parameters, this
+ * gets the filter's default level, 3. Ignored if NULL.
  *
  * @return 0 for success, error code otherwise.
  * @since 4.9.0
@@ -360,6 +365,8 @@ nc_inq_var_zstandard(int ncid, int varid, int* hasfilterp, int *levelp)
     if(stat == NC_ENOFILTER) {stat = NC_NOERR; hasfilter = 0; goto done;}
     if(stat != NC_NOERR) goto done;
     hasfilter = 1;
+    /* The level is optional; filter 32015 then uses ZSTD_CLEVEL_DEFAULT. */
+    if(nparams == 0) {params = NC_ZSTD_DEFAULT_LEVEL; goto done;}
     if(nparams != 1) {stat = NC_EFILTER; goto done;}
     if((stat = nc_inq_var_filter_info(ncid,varid,H5Z_FILTER_ZSTD,&nparams,&params))) goto done;
 done:
