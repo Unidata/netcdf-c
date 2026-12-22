@@ -26,7 +26,8 @@ NC4_TESTS = tst_dims tst_dims2 tst_dims3 tst_files tst_files4		\
 tst_vars tst_varms tst_unlim_vars tst_converts tst_converts2 tst_grps	\
 tst_grps2 tst_compounds tst_compounds2 tst_compounds3 tst_opaques	\
 tst_strings tst_strings2 tst_interops tst_interops4 tst_interops5	\
-tst_interops6 tst_interops_dims tst_enums tst_coords tst_coords2	\
+tst_interops6 tst_interops_dims tst_interops_dims \
+tst_enums tst_coords tst_coords2	\
 tst_coords3 tst_vars3 tst_vars4 tst_chunks tst_chunks2 tst_utf8		\
 tst_fills tst_fills2 tst_fillbug tst_xplatform tst_xplatform2		\
 tst_endian_fill tst_atts t_type cdm_sea_soundings tst_camrun tst_vl	\
@@ -34,16 +35,16 @@ tst_atts1 tst_atts2 tst_vars2 tst_files5 tst_files6 tst_sync		\
 tst_h_scalar tst_rename tst_rename2 tst_rename3 tst_h5_endians		\
 tst_atts_string_rewrite tst_hdf5_file_compat tst_fill_attr_vanish	\
 tst_rehash tst_filterparser tst_bug324 tst_types tst_atts3		\
-tst_put_vars tst_elatefill tst_udf tst_udf_multi tst_put_vars_two_unlim_dim		\
+tst_put_vars tst_elatefill tst_udf tst_udf_multi tst_udf_open_mode tst_put_vars_two_unlim_dim		\
 tst_bug1442 tst_quantize tst_h_transient_types tst_strided_write	\
-tst_varsperf tst_vlen_unlim tst_mem_safety tst_meta_block_size
+tst_varsperf tst_vlen_unlim tst_mem_safety tst_meta_block_size tst_isdaos
 
 
 if HAS_PAR_FILTERS
 NC4_TESTS += tst_alignment
 endif
 
-NC4_TESTS += tst_h_strbug tst_h_refs
+NC4_TESTS += tst_h_strbug tst_h_refs tst_h_maxname
 
 # UDF self-registration plugin loading test.
 # Requires a shared library build: the test dlopen()s a .so plugin.

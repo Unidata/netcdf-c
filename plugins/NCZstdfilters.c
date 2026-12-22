@@ -202,10 +202,12 @@ NCZ_zstd_hdf5_to_codec(size_t nparams, const unsigned* params, char** codecp)
     unsigned level = 0;
     char json[1024];
 
-    if(nparams == 0 || params == NULL)
+    if(nparams > 0 && params == NULL)
         {stat = NC_EFILTER; goto done;}
 
-    level = params[0];
+    /* The level is optional for HDF5 filter 32015. The Zarr zstd codec
+       requires one and defines 0 as the default level. */
+    level = (nparams > 0) ? params[0] : 0;
     snprintf(json,sizeof(json),"{\"id\": \"%s\", \"level\": %u}",NCZ_zstd_codec.codecid,level);
     if(codecp) {
         if((*codecp = strdup(json))==NULL) {stat = NC_ENOMEM; goto done;}

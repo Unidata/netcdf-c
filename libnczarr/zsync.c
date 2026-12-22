@@ -23,9 +23,6 @@ static int ncz_collect_dims(NC_FILE_INFO_T* file, NC_GRP_INFO_T* grp, NCjson** j
 static int ncz_sync_var(NC_FILE_INFO_T* file, NC_VAR_INFO_T* var, int isclose);
 
 static int download_jatts(NC_FILE_INFO_T* file, NC_OBJ* container, const NCjson** jattsp, const NCjson** jtypesp);
-static int zconvert(const NCjson* src, nc_type typeid, size_t typelen, int* countp, NCbytes* dst);
-static int computeattrinfo(const char* name, const NCjson* jtypes, nc_type typehint, int purezarr, NCjson* values,
-		nc_type* typeidp, size_t* typelenp, size_t* lenp, void** datap);
 static int parse_group_content(const NCjson* jcontent, NClist* dimdefs, NClist* varnames, NClist* subgrps);
 static int parse_group_content_pure(NCZ_FILE_INFO_T*  zinfo, NC_GRP_INFO_T* grp, NClist* varnames, NClist* subgrps);
 static int define_grp(NC_FILE_INFO_T* file, NC_GRP_INFO_T* grp);
@@ -39,10 +36,7 @@ static int locategroup(NC_FILE_INFO_T* file, size_t nsegs, NClist* segments, NC_
 static int createdim(NC_FILE_INFO_T* file, NC_GRP_INFO_T* grp, const char* name, size64_t dimlen, NC_DIM_INFO_T** dimp);
 static int parsedimrefs(NC_FILE_INFO_T*, NClist* dimnames,  size64_t* shape, NC_DIM_INFO_T** dims, int create);
 static int decodeints(const NCjson* jshape, size64_t* shapes);
-static int computeattrdata(nc_type typehint, nc_type* typeidp, const NCjson* values, size_t* typelenp, size_t* lenp, void** datap);
 static int computedimrefs(NC_FILE_INFO_T* file, NC_VAR_INFO_T* var, int purezarr, int xarray, int ndims, NClist* dimnames, size64_t* shapes, NC_DIM_INFO_T** dims);
-static int json_convention_read(const NCjson* jdict, NCjson** jtextp);
-static int ncz_validate(NC_FILE_INFO_T* file);
 static int insert_attr(NCjson* jatts, NCjson* jtypes, const char* aname, NCjson* javalue, const char* atype);
 static int insert_nczarr_attr(NCjson* jatts, NCjson* jtypes);
 static int upload_attrs(NC_FILE_INFO_T* file, NC_OBJ* container, NCjson* jatts);
@@ -180,7 +174,7 @@ ncz_sync_grp(NC_FILE_INFO_T* file, NC_GRP_INFO_T* grp, int isclose)
 
     /* build Z2GROUP contents */
     NCJnew(NCJ_DICT,&jgroup);
-    snprintf(version,sizeof(version),"%d",zinfo->zarr.zarr_version);
+    snprintf(version,sizeof(version),"%d",zinfo->format.zarr);
     if((stat = NCJaddstring(jgroup,NCJ_STRING,"zarr_format"))<0) {stat = NC_EINVAL; goto done;}
     if((stat = NCJaddstring(jgroup,NCJ_INT,version))<0) {stat = NC_EINVAL; goto done;}
 
@@ -192,10 +186,7 @@ ncz_sync_grp(NC_FILE_INFO_T* file, NC_GRP_INFO_T* grp, int isclose)
     if(!purezarr) {
         if(grp->parent == NULL) { /* Root group */
 	    /* create superblock */
-            snprintf(version,sizeof(version),"%lu.%lu.%lu",
-		 zinfo->zarr.nczarr_version.major,
-		 zinfo->zarr.nczarr_version.minor,
-		 zinfo->zarr.nczarr_version.release);
+            snprintf(version,sizeof(version),NCZARR_FORMAT_VERSION_TEMPLATE, zinfo->format.nczarr);
 	    NCJnew(NCJ_DICT,&jsuper);
 	    if((stat = NCJinsertstring(jsuper,"version",version))<0) {stat = NC_EINVAL; goto done;}
 	}
@@ -347,7 +338,7 @@ ncz_sync_var_meta(NC_FILE_INFO_T* file, NC_VAR_INFO_T* var, int isclose)
     NCJnew(NCJ_DICT,&jvar);
 
     /* zarr_format key */
-    snprintf(number,sizeof(number),"%d",zinfo->zarr.zarr_version);
+    snprintf(number,sizeof(number),"%d",zinfo->format.zarr);
     if((stat = NCJaddstring(jvar,NCJ_STRING,"zarr_format"))<0) {stat = NC_EINVAL; goto done;}
     if((stat = NCJaddstring(jvar,NCJ_INT,number))<0) {stat = NC_EINVAL; goto done;}
 
@@ -364,7 +355,7 @@ ncz_sync_var_meta(NC_FILE_INFO_T* file, NC_VAR_INFO_T* var, int isclose)
     /* Integer list defining the length of each dimension of the array.*/
     /* Create the list */
     NCJnew(NCJ_ARRAY,&jtmp);
-    if(zvar->scalar) {
+    if(zvar->scalar && !purezarr) {
 	NCJaddstring(jtmp,NCJ_INT,"1");
     } else for(i=0;i<var->ndims;i++) {
 	snprintf(number,sizeof(number),"%llu",shape[i]);
@@ -393,7 +384,7 @@ ncz_sync_var_meta(NC_FILE_INFO_T* file, NC_VAR_INFO_T* var, int isclose)
     if((stat = NCJaddstring(jvar,NCJ_STRING,"chunks"))<0) {stat = NC_EINVAL; goto done;}
     /* Create the list */
     NCJnew(NCJ_ARRAY,&jtmp);
-    if(zvar->scalar) {
+    if(zvar->scalar && !purezarr) {
 	NCJaddstring(jtmp,NCJ_INT,"1"); /* one chunk of size 1 */
     } else for(i=0;i<var->ndims;i++) {
 	size64_t len = var->chunksizes[i];
@@ -768,7 +759,7 @@ ncz_sync_atts(NC_FILE_INFO_T* file, NC_OBJ* container, NCindex* attlist, NCjson*
 	    */
 	    NCJnew(NCJ_ARRAY,&jdimrefs);
 	    /* Fake the scalar case */
-	    if(var->ndims == 0)
+	    if(var->ndims == 0 && !purezarr)
 	        NCJaddstring(jdimrefs,NCJ_STRING,XARRAYSCALAR);
 	    /* Walk the dimensions and capture the names */
 	    for(i=0;i<var->ndims;i++) {
@@ -886,181 +877,7 @@ done:
     return ZUNTRACE(THROW(stat));
 }
 
-/* Convert a JSON singleton or array of strings to a single string */
-static int
-zcharify(const NCjson* src, NCbytes* buf)
-{
-    int stat = NC_NOERR;
-    size_t i;
-    struct NCJconst jstr;
 
-    memset(&jstr,0,sizeof(jstr));
-
-    if(NCJsort(src) != NCJ_ARRAY) { /* singleton */
-        if((stat = NCJcvt(src, NCJ_STRING, &jstr))<0) {stat = NC_EINVAL; goto done;}
-        ncbytescat(buf,jstr.sval);
-    } else for(i=0;i<NCJarraylength(src);i++) {
-	NCjson* value = NCJith(src,i);
-	if((stat = NCJcvt(value, NCJ_STRING, &jstr))<0) {stat = NC_EINVAL; goto done;}
-	ncbytescat(buf,jstr.sval);
-        nullfree(jstr.sval);jstr.sval = NULL;
-    }
-done:
-    nullfree(jstr.sval);
-    return stat;
-}
-
-/* Convert a json value to actual data values of an attribute. */
-static int
-zconvert(const NCjson* src, nc_type typeid, size_t typelen, int* countp, NCbytes* dst)
-{
-    int stat = NC_NOERR;
-    int i;
-    int count = 0;
-    
-    ZTRACE(3,"src=%s typeid=%d typelen=%u",NCJtotext(src,0),typeid,typelen);
-	    
-    /* 3 cases:
-       (1) singleton atomic value
-       (2) array of atomic values
-       (3) other JSON expression
-    */
-    switch (NCJsort(src)) {
-    case NCJ_INT: case NCJ_DOUBLE: case NCJ_BOOLEAN: /* case 1 */
-	count = 1;
-	if((stat = NCZ_convert1(src, typeid, dst)))
-	    goto done;
-	break;
-
-    case NCJ_ARRAY:
-        if(typeid == NC_CHAR) {
-	    if((stat = zcharify(src,dst))) goto done;
-	    count = ncbyteslength(dst);
-        } else {
-	    count = NCJarraylength(src);
-	    for(i=0;i<count;i++) {
-	        NCjson* value = NCJith(src,i);
-                if((stat = NCZ_convert1(value, typeid, dst))) goto done;
-	    }
-	}
-	break;
-    case NCJ_STRING:
-	if(typeid == NC_CHAR) {
-	    if((stat = zcharify(src,dst))) goto done;
-	    count = ncbyteslength(dst);
-	    /* Special case for "" */
-	    if(count == 0) {
-	        ncbytesappend(dst,'\0');
-	        count = 1;
-	    }
-	} else {
-	    if((stat = NCZ_convert1(src, typeid, dst))) goto done;
-	    count = 1;
-	}
-	break;
-    default: stat = (THROW(NC_ENCZARR)); goto done;
-    }
-    if(countp) *countp = count;
-
-done:
-    return ZUNTRACE(THROW(stat));
-}
-
-/*
-Extract type and data for an attribute
-*/
-static int
-computeattrinfo(const char* name, const NCjson* jtypes, nc_type typehint, int purezarr, NCjson* values,
-		nc_type* typeidp, size_t* typelenp, size_t* lenp, void** datap)
-{
-    int stat = NC_NOERR;
-    size_t i;
-    size_t len, typelen;
-    void* data = NULL;
-    nc_type typeid;
-
-    ZTRACE(3,"name=%s typehint=%d purezarr=%d values=|%s|",name,typehint,purezarr,NCJtotext(values,0));
-
-    /* Get type info for the given att */
-    typeid = NC_NAT;
-    for(i=0;i<NCJdictlength(jtypes);i++) {
-	NCjson* akey = NCJdictkey(jtypes,i);
-	if(strcmp(NCJstring(akey),name)==0) {
-	    const NCjson* avalue = NULL;
-	    NCJdictget(jtypes,NCJstring(akey),&avalue);
-	    if((stat = ncz_dtype2nctype(NCJstring(avalue),typehint,purezarr,&typeid,NULL,NULL))) goto done;
-//		if((stat = ncz_nctypedecode(atype,&typeid))) goto done;
-	    break;
-	}
-    }
-    if(typeid > NC_MAX_ATOMIC_TYPE)
-	{stat = NC_EINTERNAL; goto done;}
-    /* Use the hint if given one */
-    if(typeid == NC_NAT)
-        typeid = typehint;
-
-    if((stat = computeattrdata(typehint, &typeid, values, &typelen, &len, &data))) goto done;
-
-    if(typeidp) *typeidp = typeid;
-    if(lenp) *lenp = len;
-    if(typelenp) *typelenp = typelen;
-    if(datap) {*datap = data; data = NULL;}
-
-done:
-    nullfree(data);
-    return ZUNTRACEX(THROW(stat),"typeid=%d typelen=%d len=%u",*typeidp,*typelenp,*lenp);
-}
-
-/*
-Extract data for an attribute
-*/
-static int
-computeattrdata(nc_type typehint, nc_type* typeidp, const NCjson* values, size_t* typelenp, size_t* countp, void** datap)
-{
-    int stat = NC_NOERR;
-    NCbytes* buf = ncbytesnew();
-    size_t typelen;
-    nc_type typeid = NC_NAT;
-    NCjson* jtext = NULL;
-    int reclaimvalues = 0;
-    int isjson = 0; /* 1 => attribute value is neither scalar nor array of scalars */
-    int count = 0; /* no. of attribute values */
-
-    ZTRACE(3,"typehint=%d typeid=%d values=|%s|",typehint,*typeidp,NCJtotext(values,0));
-
-    /* Get assumed type */
-    if(typeidp) typeid = *typeidp;
-    if(typeid == NC_NAT && !isjson) {
-        if((stat = NCZ_inferattrtype(values,typehint, &typeid))) goto done;
-    }
-
-    /* See if this is a simple vector (or scalar) of atomic types */
-    isjson = NCZ_iscomplexjson(values,typeid);
-
-    if(isjson) {
-	/* Apply the JSON attribute convention and convert to JSON string */
-	typeid = NC_CHAR;
-	if((stat = json_convention_read(values,&jtext))) goto done;
-	values = jtext; jtext = NULL;
-	reclaimvalues = 1;
-    } 
-
-    if((stat = NC4_inq_atomic_type(typeid, NULL, &typelen)))
-        goto done;
-
-    /* Convert the JSON attribute values to the actual netcdf attribute bytes */
-    if((stat = zconvert(values,typeid,typelen,&count,buf))) goto done;
-
-    if(typelenp) *typelenp = typelen;
-    if(typeidp) *typeidp = typeid; /* return possibly inferred type */
-    if(countp) *countp = (size_t)count;
-    if(datap) *datap = ncbytesextract(buf);
-
-done:
-    ncbytesfree(buf);
-    if(reclaimvalues) NCJreclaim((NCjson*)values); /* we created it */
-    return ZUNTRACEX(THROW(stat),"typelen=%d count=%u",(typelenp?*typelenp:0),(countp?*countp:-1));
-}
 
 /**
  * @internal Read file data from map to memory.
@@ -1247,6 +1064,10 @@ ncz_read_atts(NC_FILE_INFO_T* file, NC_OBJ* container)
     	    int isdfaltmaxstrlen = 0;
        	    int ismaxstrlen = 0;
 	    const char* aname = NCJstring(key);
+        /* Enforce NC_MAX_NAME on untrusted .zattrs keys */
+        if(aname == NULL || strlen(aname) > NC_MAX_NAME)
+            {stat = NC_EMAXNAME; goto done;}
+            
 	    /* See if this is a notable attribute */
 	    if(var != NULL && strcmp(aname,NC_ATT_FILLVALUE)==0) isfillvalue = 1;
 	    if(grp != NULL && grp->parent == NULL && strcmp(aname,NC_NCZARR_DEFAULT_MAXSTRLEN_ATTR)==0)
@@ -1286,7 +1107,7 @@ ncz_read_atts(NC_FILE_INFO_T* file, NC_OBJ* container)
 	        typehint = var->type_info->hdr.id ; /* if unknown use the var's type for _FillValue */
 	    /* Create the attribute */
 	    /* Collect the attribute's type and value  */
-	    if((stat = computeattrinfo(aname,jtypes,typehint,purezarr,value,
+	    if((stat = NCZ_computeattrinfo(aname,jtypes,typehint,purezarr,value,
 				   &typeid,&typelen,&len,&data)))
 		goto done;
 	    if((stat = ncz_makeattr(container,attlist,aname,typeid,len,data,&att)))
@@ -1451,7 +1272,7 @@ define_var1(NC_FILE_INFO_T* file, NC_GRP_INFO_T* grp, const char* varname)
 	int version;
 	if((stat = NCJdictget(jvar,"zarr_format",&jvalue))<0) {stat = NC_EINVAL; goto done;}
 	sscanf(NCJstring(jvalue),"%d",&version);
-	if(version != zinfo->zarr.zarr_version)
+	if(version != zinfo->format.zarr)
 	    {stat = (THROW(NC_ENCZARR)); goto done;}
     }
 
@@ -1460,8 +1281,10 @@ define_var1(NC_FILE_INFO_T* file, NC_GRP_INFO_T* grp, const char* varname)
 	int endianness;
 	if((stat = NCJdictget(jvar,"dtype",&jvalue))<0) {stat = NC_EINVAL; goto done;}
 	/* Convert dtype to nc_type + endianness */
-	if((stat = ncz_dtype2nctype(NCJstring(jvalue),NC_NAT,purezarr,&vtype,&endianness,&vtypelen)))
+	if((stat = ncz_dtype2nctype(NCJstring(jvalue),NC_NAT,purezarr,&vtype,&endianness,&vtypelen))){
+	    ZLOG(NCLOGERR, "Unsupported data type detected in variable \"%s\" (dtype=\"%s\").", varname, NCJstring(jvalue));
 	    goto done;
+	}
 	if(vtype > NC_NAT && vtype <= NC_MAX_ATOMIC_TYPE) {
 	    /* Locate the NC_TYPE_INFO_T object */
 	    if((stat = ncz_gettype(file,grp,vtype,&var->type_info)))
@@ -1548,7 +1371,7 @@ define_var1(NC_FILE_INFO_T* file, NC_GRP_INFO_T* grp, const char* varname)
 	    size_t fvlen;
 	    nc_type atypeid = vtype;
 	    var->no_fill = 0;
-	    if((stat = computeattrdata(var->type_info->hdr.id, &atypeid, jvalue, NULL, &fvlen, &var->fill_value)))
+	    if((stat = NCZ_computeattrdata(var->type_info->hdr.id, &atypeid, jvalue, NULL, &fvlen, &var->fill_value)))
 		goto done;
 	    assert(atypeid == vtype);
 	    /* Note that we do not create the _FillValue
@@ -1565,10 +1388,24 @@ define_var1(NC_FILE_INFO_T* file, NC_GRP_INFO_T* grp, const char* varname)
 	/* Process the rank */
 	zarr_rank = NCJarraylength(jvalue);
 	if(zarr_rank == 0) {
+	    // No shape, no chunks, no (xarray) dimensions => scalar
+	    if(zvar->xarray == NULL) {
+			// get xarray attributes
+			if((stat = ncz_read_atts(file,(NC_OBJ*)var))) goto done;
+	    }
+	    if(NC_NOERR == (stat = NCJdictget(jvar,"chunks",&jvalue)) && \
+			jvalue && NCJsort(jvalue) == NCJ_ARRAY && NCJarraylength(jvalue) == 0 && \
+			xarray && nclistlength(zvar->xarray) == 0) {
+			zvar->scalar = 1;
+			/* Save the rank of the variable */
+			if ((stat = nc4_var_set_ndims(var,1)))
+				goto done;
+	    }else{
 	    /* suppress variable */
 	    ZLOG(NCLOGWARN,"Empty shape for variable %s suppressed",var->hdr.name);
 	    suppress = 1;
 	    goto suppressvar;
+	    }
 	}
 
 	if(zvar->scalar) {
@@ -2146,27 +1983,6 @@ done:
     return ZUNTRACE(THROW(stat));
 }
 
-/**
-Implement the JSON convention:
-Stringify it as the value and make the attribute be of type "char".
-*/
-
-static int
-json_convention_read(const NCjson* json, NCjson** jtextp)
-{
-    int stat = NC_NOERR;
-    NCjson* jtext = NULL;
-    char* text = NULL;
-
-    if(json == NULL) {stat = NC_EINVAL; goto done;}
-    if(NCJunparse(json,0,&text)) {stat = NC_EINVAL; goto done;}
-    NCJnewstring(NCJ_STRING,text,&jtext);
-    *jtextp = jtext; jtext = NULL;
-done:
-    NCJreclaim(jtext);
-    nullfree(text);
-    return stat;
-}
 
 #if 0
 /**
@@ -2213,66 +2029,6 @@ done:
     return stat;
 }
 #endif
-
-/* See if there is reason to believe the specified path is a legitimate (NC)Zarr file
- * Do a breadth first walk of the tree starting at file path.
- * @param file to validate
- * @return NC_NOERR if it looks ok
- * @return NC_ENOTNC if it does not look ok
- */
-static int
-ncz_validate(NC_FILE_INFO_T* file)
-{
-    int stat = NC_NOERR;
-    NCZ_FILE_INFO_T* zinfo = (NCZ_FILE_INFO_T*)file->format_file_info;
-    int validate = 0;
-    NCbytes* prefix = ncbytesnew();
-    NClist* queue = nclistnew();
-    NClist* nextlevel = nclistnew();
-    NCZMAP* map = zinfo->map;
-    char* path = NULL;
-    char* segment = NULL;
-    size_t seglen;
-	    
-    ZTRACE(3,"file=%s",file->controller->path);
-
-    path = strdup("/");
-    nclistpush(queue,path);
-    path = NULL;
-    do {
-        nullfree(path); path = NULL;
-	/* This should be full path key */
-	path = nclistremove(queue,0); /* remove from front of queue */
-	/* get list of next level segments (partial keys) */
-	assert(nclistlength(nextlevel)==0);
-        if((stat=nczmap_search(map,path,nextlevel))) {validate = 0; goto done;}
-        /* For each s in next level, test, convert to full path, and push onto queue */
-	while(nclistlength(nextlevel) > 0) {
-            segment = nclistremove(nextlevel,0);
-            seglen = nulllen(segment);
-	    if((seglen >= 2 && memcmp(segment,".z",2)==0) || (seglen >= 4 && memcmp(segment,".ncz",4)==0)) {
-		validate = 1;
-	        goto done;
-	     }
-	     /* Convert to full path */
-	     ncbytesclear(prefix);
-	     ncbytescat(prefix,path);
-	     if(strlen(path) > 1) ncbytescat(prefix,"/");
-	     ncbytescat(prefix,segment);
-	     /* push onto queue */
-	     nclistpush(queue,ncbytesextract(prefix));
- 	     nullfree(segment); segment = NULL;
-	 }
-    } while(nclistlength(queue) > 0);
-done:
-    if(!validate) stat = NC_ENOTNC;
-    nullfree(path);
-    nullfree(segment);
-    nclistfreeall(queue);
-    nclistfreeall(nextlevel);
-    ncbytesfree(prefix);
-    return ZUNTRACE(THROW(stat));
-}
 
 /**
 Insert an attribute into a list of attribute, including typing
