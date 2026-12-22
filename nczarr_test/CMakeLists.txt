@@ -107,6 +107,7 @@ IF(NETCDF_ENABLE_TESTS)
   build_bin_test_with_util_lib(test_fillonlyz test_utils)
   build_bin_test_with_util_lib(test_quantize test_utils)
   build_bin_test_with_util_lib(test_notzarr test_utils)
+  build_bin_test_with_util_lib(test_write_after_sync test_utils)
   add_bin_test_with_util_lib(nczarr_test test_nczarr_max_name test_utils)
   add_bin_test_with_util_lib(nczarr_test test_shorter_content test_utils)
 
@@ -202,6 +203,7 @@ IF(NETCDF_ENABLE_TESTS)
     add_sh_test(nczarr_test run_s3_credentials)
     add_sh_test(nczarr_test run_quantize)
     add_sh_test(nczarr_test run_notzarr)
+    add_sh_test(nczarr_test run_write_after_sync)
 
     # Test back compatibility of old key format
     add_sh_test(nczarr_test run_oldkeys)

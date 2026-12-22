@@ -442,8 +442,8 @@ constraincache(NCZChunkCache* cache, size64_t needed)
 	cache->used -= e->size; /* old size */
 	if(e->modified) /* flush to file */
 	    stat=put_chunk(cache,e);
-	/* reclaim */
-        nullfree(e->data); nullfree(e->key.varkey); nullfree(e->key.chunkkey); nullfree(e);
+	free_cache_entry(cache,e);
+	if(stat) goto done;
     }
 #ifdef DEBUG
 fprintf(stderr,"|cache.makeroom|=%ld\n",nclistlength(cache->mru));
@@ -648,7 +648,8 @@ put_chunk(NCZChunkCache* cache, NCZCacheEntry* entry)
     NCZMAP* map = NULL;
     char* path = NULL;
     nc_type tid = NC_NAT;
-    void* strchunk = NULL;
+    void* copy = NULL; /* what to write, if it differs from entry->data */
+    size64_t size = entry->size;
 
     ZTRACE(5,"cache.var=%s entry.key=%s",cache->var->hdr.name,entry->key);
     LOG((3, "%s: var: %p", __func__, cache->var));
@@ -660,24 +661,20 @@ put_chunk(NCZChunkCache* cache, NCZCacheEntry* entry)
     /* Collect some info */
     tid = cache->var->type_info->hdr.id;
 
+    /* The entry can stay in the cache after this and be read or modified
+       again, so convert and filter a copy of its data */
+
     if(tid == NC_STRING && !entry->isfixedstring) {
         /* Convert from char* to char[strlen] format */
         int maxstrlen = NCZ_get_maxstrlen((NC_OBJ*)cache->var);
         assert(maxstrlen > 0);
-        if((strchunk = malloc((size_t)cache->chunkcount * (size_t)maxstrlen))==NULL) {stat = NC_ENOMEM; goto done;}
+        size = (cache->chunkcount * (size64_t)maxstrlen);
+        if((copy = malloc((size_t)size))==NULL) {stat = NC_ENOMEM; goto done;}
         /* copy char* to char[] format */
-        if((stat = NCZ_char2fixed((const char**)entry->data,strchunk,cache->chunkcount,maxstrlen))) goto done;
-        /* Reclaim the old chunk */
-        if((stat = NC_reclaim_data_all(file->controller,tid,entry->data,cache->chunkcount))) goto done;
-        entry->data = NULL;
-        entry->data = strchunk; strchunk = NULL;
-        entry->size = (cache->chunkcount * (size64_t)maxstrlen);
-        entry->isfixedstring = 1;
+        if((stat = NCZ_char2fixed((const char**)entry->data,copy,cache->chunkcount,maxstrlen))) goto done;
     }
 
-
 #ifdef NETCDF_ENABLE_NCZARR_FILTERS
-    /* Make sure the entry is in filtered state */
     if(!entry->isfiltered) {
         NC_VAR_INFO_T* var = cache->var;
         void* filtered = NULL; /* pointer to the filtered data */
@@ -685,19 +682,22 @@ put_chunk(NCZChunkCache* cache, NCZCacheEntry* entry)
 	/* Get the filter chain to apply */
 	NClist* filterchain = (NClist*)var->filters;
 	if(nclistlength(filterchain) > 0) {
-	    /* Apply the filter chain to get the filtered data; will reclaim entry->data */
-	    if((stat = NCZ_applyfilterchain(file,var,filterchain,entry->size,entry->data,&flen,&filtered,ENCODING))) goto done;
-	    /* Fix up the cache entry */
-	    /* Note that if filtered is different from entry->data, then entry->data will have been freed */
-	    entry->data = filtered;
- 	    entry->size = flen;
-            entry->isfiltered = 1;
+	    if(copy == NULL) {
+	        if((copy = malloc((size_t)size))==NULL) {stat = NC_ENOMEM; goto done;}
+	        memcpy(copy,entry->data,(size_t)size);
+	    }
+	    /* Apply the filter chain to get the filtered data; will reclaim copy */
+	    stat = NCZ_applyfilterchain(file,var,filterchain,(size_t)size,copy,&flen,&filtered,ENCODING);
+	    copy = NULL;
+	    if(stat) goto done;
+	    copy = filtered;
+	    size = flen;
 	}
     }
 #endif
 
     path = NCZ_chunkpath(entry->key);
-    stat = nczmap_write(map,path,entry->size,entry->data);
+    stat = nczmap_write(map,path,size,(copy != NULL ? copy : entry->data));
     nullfree(path); path = NULL;
 
     switch(stat) {
@@ -707,7 +707,7 @@ put_chunk(NCZChunkCache* cache, NCZCacheEntry* entry)
     default: goto done;
     }
 done:
-    nullfree(strchunk);
+    nullfree(copy);
     nullfree(path);
     return ZUNTRACE(stat);
 }
