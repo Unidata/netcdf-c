@@ -41,11 +41,17 @@ ut_map_SOURCES = ut_map.c ${commonsrc}
 ut_mapapi_SOURCES = ut_mapapi.c ${commonsrc}
 ut_json_SOURCES = ut_json.c ${commonsrc}
 
+# per-file unittest
+check_PROGRAMS += ut_zinfer
+ut_zinfer_SOURCES = ut_zinfer.c ${commonsrc}
+TESTS += ut_zinfer
+
 test_fillonlyz_SOURCES = test_fillonlyz.c ${testcommonsrc}
+test_nczarr_max_name_SOURCES = test_nczarr_max_name.c ${testcommonsrc}
 
 tst_chunking_ints_SOURCES = tst_chunking_ints.c
 
-check_PROGRAMS += test_fillonlyz test_quantize test_notzarr tst_chunking_ints
+check_PROGRAMS += test_fillonlyz test_quantize test_notzarr tst_chunking_ints test_nczarr_max_name
 
 # Unlimited Dimension tests
 if USE_HDF5
@@ -88,6 +94,8 @@ endif
 # Unlimited Dimension tests (at least in part)
 TESTS += run_mud.sh
 TESTS += test_unlim_vars
+
+TESTS += test_nczarr_max_name
 
 if USE_HDF5
 # Unlimited Dimension tests
@@ -288,6 +296,7 @@ test_put_vars_two_unlim_dim.c: $(top_srcdir)/nc_test4/tst_put_vars_two_unlim_dim
 	rm -f $@
 	echo "#define TESTNCZARR" > $@
 	cat $(top_srcdir)/nc_test4/tst_put_vars_two_unlim_dim.c >> $@
+
 
 test_chunking.c: $(top_srcdir)/ncdump/tst_chunking.c
 	rm -f $@

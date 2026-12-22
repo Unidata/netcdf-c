@@ -10,7 +10,7 @@
 AC_PREREQ([2.59])
 
 # Initialize with name, version, and support email address.
-AC_INIT([netCDF],[4.10.1-development],[support-netcdf@unidata.ucar.edu],[netcdf-c])
+AC_INIT([netCDF],[4.10.2-development],[support-netcdf@unidata.ucar.edu],[netcdf-c])
 
 ##
 # Prefer an empty CFLAGS variable instead of the default -g -O2.
@@ -21,7 +21,7 @@ AC_INIT([netCDF],[4.10.1-development],[support-netcdf@unidata.ucar.edu],[netcdf-
 
 AC_SUBST([netCDF_VERSION_MAJOR]) netCDF_VERSION_MAJOR=4
 AC_SUBST([netCDF_VERSION_MINOR]) netCDF_VERSION_MINOR=10
-AC_SUBST([netCDF_VERSION_PATCH]) netCDF_VERSION_PATCH=1
+AC_SUBST([netCDF_VERSION_PATCH]) netCDF_VERSION_PATCH=2
 AC_SUBST([NC_VERSION_NOTE]) NC_VERSION_NOTE="-development"
 
 ##
@@ -29,7 +29,7 @@ AC_SUBST([NC_VERSION_NOTE]) NC_VERSION_NOTE="-development"
 # See http://www.gnu.org/software/libtool/manual/libtool.html#Libtool-versioning
 # for information regarding incrementing `-version-info`.
 # These values should match those in CMakeLists.txt
-AC_SUBST([netCDF_SO_VERSION]) netCDF_SO_VERSION=24:0:2
+AC_SUBST([netCDF_SO_VERSION]) netCDF_SO_VERSION=25:0:3
 
 #####
 # Set some variables used to generate a libnetcdf.settings file,
@@ -1713,7 +1713,7 @@ if test "x$enable_hdf5" = xyes; then
    # H5Pset_fapl_mpiposix and H5Pget_fapl_mpiposix have been removed since HDF5 1.8.12.
    # Use H5Pset_fapl_mpio and H5Pget_fapl_mpio, instead.
 
-   AC_CHECK_FUNCS([H5Pget_fapl_mpio H5Pset_deflate H5Z_SZIP H5Pset_all_coll_metadata_ops H5Literate H5Literate2])
+   AC_CHECK_FUNCS([H5Pget_fapl_mpio H5Pset_deflate H5Pset_all_coll_metadata_ops H5Literate H5Literate2])
 
    # Check to see if HDF5 library has collective metadata APIs, (HDF5 >= 1.10.0)
    if test "x$ac_cv_func_H5Pset_all_coll_metadata_ops" = xyes; then
@@ -1757,10 +1757,15 @@ if test "x$enable_hdf5" = xyes; then
    fi
 
    # Check whether HDF5 was built with the SZLIB library. If so we
-   # must be able to link to szip library.
+   # must be able to link to szip library. Use the H5pubconf.h macro:
+   # newer HDF5 releases no longer export the H5Z_SZIP symbol.
    AC_MSG_CHECKING([whether szlib was used when building HDF5])
-   if test "x$ac_cv_func_H5Z_SZIP" = xyes; then
-      enable_hdf5_szip=yes
+   AC_COMPILE_IFELSE([AC_LANG_PROGRAM([#include "H5public.h"],
+   [[#ifndef H5_HAVE_FILTER_SZIP
+   # error
+   #endif]
+   ])], [enable_hdf5_szip=yes])
+   if test "x$enable_hdf5_szip" = xyes; then
       AC_DEFINE([HAVE_H5Z_SZIP], [1], [if true, compile in szip compression in netCDF-4 variables])
    fi
    AC_MSG_RESULT([$enable_hdf5_szip])

@@ -55,7 +55,6 @@ EXTERNL int ncz_read_atts(NC_FILE_INFO_T* file, NC_OBJ* container);
 EXTERNL int ncz_read_vars(NC_FILE_INFO_T* file, NC_GRP_INFO_T* grp);
 EXTERNL int ncz_read_file(NC_FILE_INFO_T* file);
 EXTERNL int ncz_write_var(NC_VAR_INFO_T* var);
-EXTERNL int ncz_read_superblock(NC_FILE_INFO_T* zinfo, char** nczarrvp, char** zarrfp);
 
 /* zutil.c */
 EXTERNL int NCZ_grpkey(const NC_GRP_INFO_T* grp, char** pathp);
@@ -87,6 +86,9 @@ EXTERNL int NCZ_fixed2char(const void* fixed, char** charp, size_t count, int ma
 EXTERNL int NCZ_char2fixed(const char** charp, void* fixed, size_t count, int maxstrlen);
 EXTERNL int NCZ_copy_data(NC_FILE_INFO_T* file, NC_VAR_INFO_T* var, const void* memory, size_t count, int reading, void* copy);
 EXTERNL int NCZ_iscomplexjson(const NCjson* value, nc_type typehint);
+EXTERNL int NCZ_computeattrinfo(const char *name, const NCjson *jtypes, nc_type typehint, int purezarr, NCjson *values,
+                           nc_type *typeidp, size_t *typelenp, size_t *lenp, void **datap);
+EXTERNL int NCZ_computeattrdata(nc_type typehint, nc_type* typeidp, const NCjson* values, size_t* typelenp, size_t* lenp, void** datap);
 
 /* zwalk.c */
 EXTERNL int NCZ_read_chunk(int ncid, int varid, size64_t* zindices, void* chunkdata);
