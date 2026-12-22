@@ -32,6 +32,7 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#include <io.h>
 #ifndef S_ISDIR
 #define S_ISDIR(mode) ((mode) & _S_IFDIR)
 #define S_ISREG(mode) ((mode) & _S_IFREG)
@@ -138,6 +139,7 @@ static int platformdelete(const char* path, int delroot);
 static int platformseek(FD* fd, int pos, size64_t* offset);
 static int platformread(FD* fd, size64_t count, void* content);
 static int platformwrite(FD* fd, size64_t count, const void* content);
+static int platformtruncate(FD* fd, size64_t size);
 static void platformrelease(FD* fd);
 static int platformtestcontentbearing(const char* truepath);
 
@@ -435,6 +437,8 @@ zfilewrite(NCZMAP* map, const char* key, size64_t count, const void* content)
     case NC_NOERR:
         if((stat = platformseek(&fd, SEEK_SET, &start))) goto done;
         if((stat = platformwrite(&fd, count, content))) goto done;
+	/* The content replaces an older one, which can have been longer */
+        if((stat = platformtruncate(&fd, count))) goto done;
 	break;
     default: break;
     }
@@ -1123,6 +1127,27 @@ platformwrite(FD* fd, size64_t count, const void* content)
 	writepoint += red;
     }
 done:
+    return ZUNTRACE(ret);
+}
+
+/* Drop everything after the first size bytes */
+static int
+platformtruncate(FD* fd, size64_t size)
+{
+    int ret = NC_NOERR;
+
+    assert(fd && fd->fd >= 0);
+
+    ZTRACE(6,"fd=%d size=%llu",(fd?fd->fd:-1),size);
+
+    errno = 0;
+#ifdef _WIN32
+    if(_chsize_s(fd->fd,(__int64)size) != 0)
+#else
+    if(ftruncate(fd->fd,(off_t)size) < 0)
+#endif
+	ret = platformerr(errno);
+    errno = 0;
     return ZUNTRACE(ret);
 }
 

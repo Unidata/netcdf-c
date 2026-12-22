@@ -48,8 +48,9 @@ TESTS += ut_zinfer
 
 test_fillonlyz_SOURCES = test_fillonlyz.c ${testcommonsrc}
 test_nczarr_max_name_SOURCES = test_nczarr_max_name.c ${testcommonsrc}
+test_shorter_content_SOURCES = test_shorter_content.c ${testcommonsrc}
 
-check_PROGRAMS += test_fillonlyz test_quantize test_notzarr test_nczarr_max_name
+check_PROGRAMS += test_fillonlyz test_quantize test_notzarr test_nczarr_max_name test_shorter_content
 
 # Unlimited Dimension tests
 if USE_HDF5
@@ -93,6 +94,7 @@ TESTS += run_mud.sh
 TESTS += test_unlim_vars
 
 TESTS += test_nczarr_max_name
+TESTS += test_shorter_content
 
 if USE_HDF5
 # Unlimited Dimension tests
