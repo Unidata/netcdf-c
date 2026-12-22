@@ -794,7 +794,8 @@ compileAttrValues(NCD4meta* builder, NCD4node* attr, void** memoryp, NClist* blo
             if((ret = convertString(&converter,basetype,s)))
             FAIL(NC_EBADTYPE,"Illegal attribute type: ",basetype->name);
         }
-        ret = downConvert(&converter,truebase);
+        /* The value already has the attribute's type: do not convert it again.
+           A float is stored over half of the double it was made from. */
         p = copyAtomic(&converter,truebase->meta.id,NCD4_typesize(truebase->meta.id),p,blobs);
     }
     if(memoryp) *memoryp = memory;
