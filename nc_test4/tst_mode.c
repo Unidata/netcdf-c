@@ -60,6 +60,28 @@ main(int argc, char** argv)
         ERR;
     }
 
+    /* A parallel create or open whose MPI/IO setup fails must return
+     * an error instead of crashing while it cleans up. A null
+     * communicator makes H5Pset_fapl_mpio() fail (issue #3499). */
+    MPI_Comm_set_errhandler(MPI_COMM_WORLD, MPI_ERRORS_RETURN);
+    MPI_Comm_set_errhandler(MPI_COMM_SELF, MPI_ERRORS_RETURN);
+
+    printf("*** Testing create + MPIO with a null communicator\n");
+    retval = nc_create_par(FILE_NAME, NC_CLOBBER|NC_NETCDF4, MPI_COMM_NULL, MPI_INFO_NULL, &ncid);
+    if (retval != NC_EPARINIT) {
+        fprintf(stderr,"XXX: nc_create_par: %d\n",retval); fflush(stderr);
+        ERR;
+    }
+
+    printf("*** Testing open + MPIO with a null communicator\n");
+    if ((retval = nc_create(FILE_NAME, NC_CLOBBER|NC_NETCDF4, &ncid))) ERR;
+    if ((retval = nc_close(ncid))) ERR;
+    retval = nc_open_par(FILE_NAME, NC_NOWRITE, MPI_COMM_NULL, MPI_INFO_NULL, &ncid);
+    if (retval != NC_EPARINIT) {
+        fprintf(stderr,"XXX: nc_open_par: %d\n",retval); fflush(stderr);
+        ERR;
+    }
+
     MPI_Finalize();
 
     SUMMARIZE_ERR;
