@@ -28,7 +28,7 @@ Test miscellaneous netcdf_aux functions.
 
 #define DEBUG
 
-typedef enum CMD {cmd_none=0, cmd_prov=1} CMD;
+typedef enum CMD {cmd_none=0, cmd_prov=1, cmd_filter=2} CMD;
 
 struct Options {
     int debug;
@@ -74,6 +74,28 @@ done:
     return;
 }
 
+static void
+testfilter(void)
+{
+    int i;
+    assert(options.argc > 0);
+    for(i=0;i<options.argc;i++) {
+	unsigned int id = 0;
+	size_t nparams = 0;
+	unsigned int* params = NULL;
+	printf("%s -> ",options.argv[i]);
+	if(ncaux_h5filterspec_parse(options.argv[i],&id,&nparams,&params) != NC_NOERR) {
+	    printf("error\n");
+	} else {
+	    size_t j;
+	    printf("id=%u nparams=%lu params=(",id,(unsigned long)nparams);
+	    for(j=0;j<nparams;j++) printf("%s%u",(j==0?"":","),params[j]);
+	    printf(")\n");
+	}
+	if(params) free(params);
+    }
+}
+
 int
 main(int argc, char** argv)
 {
@@ -82,7 +104,7 @@ main(int argc, char** argv)
     /* Init options */
     memset((void*)&options,0,sizeof(options));
 
-    while ((c = getopt(argc, argv, "dP")) != EOF) {
+    while ((c = getopt(argc, argv, "dPF")) != EOF) {
         switch(c) {
         case 'd':
             options.debug = 1;
@@ -90,6 +112,9 @@ main(int argc, char** argv)
 	case 'P':
 	    options.cmd = cmd_prov;
 	    break;	    
+	case 'F':
+	    options.cmd = cmd_filter;
+	    break;
         case '?':
            fprintf(stderr,"unknown option\n");
            stat = NC_EINVAL;
@@ -104,6 +129,7 @@ main(int argc, char** argv)
     options.argv = argv;
     switch (options.cmd) {
     case cmd_prov: testprov(); break;
+    case cmd_filter: testfilter(); break;
     default: fprintf(stderr,"Unknown cmd\n"); abort(); break;
     }
 done:

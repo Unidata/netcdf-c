@@ -489,7 +489,7 @@ ncaux_h5filterspec_parse(const char* txt, unsigned int* idp, size_t* nparamsp, u
 	size_t count = 0;
 	len = strlen(p);
 	/* skip leading white space */
-	while(strchr(" 	",*p) != NULL) {p++; len--;}
+	while(*p != '\0' && strchr(" 	",*p) != NULL) {p++; len--;}
 	if((stat = filterspec_cvt(p,&count,params+nactual))) goto done;
 	nactual += count;
         p = p + strlen(p) + 1; /* move to next param string */
@@ -540,7 +540,7 @@ ncaux_h5filterspec_parse_parameter(const char* txt, size_t* nuiparamsp, unsigned
     nuiparams = 0;
     len = strlen(p);
     /* skip leading white space */
-    while(strchr(" 	",*p) != NULL) {p++; len--;}
+    while(*p != '\0' && strchr(" 	",*p) != NULL) {p++; len--;}
     if((stat = filterspec_cvt(p,&nuiparams,uiparams))) goto done;
     /* Now return results */
     if(nuiparamsp) *nuiparamsp = nuiparams;
@@ -676,7 +676,7 @@ filterspec_cvt(const char* txt, size_t* nparamsp, unsigned int* params)
     int sstat;
 
     /* skip leading white space */
-    while(strchr(" 	",*p) != NULL) {p++; len--;}
+    while(*p != '\0' && strchr(" 	",*p) != NULL) {p++; len--;}
     /* Get leading sign character, if any */
     if(*p == '-') isnegative = 1;
     /* Get trailing type tag characters */

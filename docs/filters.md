@@ -1139,6 +1139,13 @@ So aside from those four, the current set of standard filters is as follows.
 <tr><td>bzip2<td>307<td>https://sourceware.org/bzip2/
 </table>
 
+The zstandard filter takes one optional parameter, the compression level.
+With no parameters (for example *_Filter = "32015"*) it uses the default
+level, 3, as defined by the
+[HDF5 filter registry](https://github.com/HDFGroup/hdf5_plugins/blob/master/docs/RegisteredFilterPlugins.md#zstandard).
+In NCZarr this is written as level 0, which the Zarr zstd codec defines as
+the default level.
+
 It is important to note that in order to use each standard filter, several additional libraries must be installed.
 Consider the zstandard compressor, which is one of the supported standard filters.
 When installing the netcdf library, the following other libraries must be installed.
