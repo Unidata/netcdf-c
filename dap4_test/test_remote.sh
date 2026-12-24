@@ -10,6 +10,9 @@ set -e
 #BIG=1
 #CSUM=1
 
+# This file is not on the test server
+EXCLUDEDFILES="${EXCLUDEDFILES} test_float_atts"
+
 computetestablefiles
 
 setresultdir results_test_remote
