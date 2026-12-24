@@ -26,7 +26,7 @@ TEST_EXTENSIONS = .sh
 TESTPROGRAMS = tst_names tst_nofill2 tst_nofill3 tst_meta		\
 tst_inq_type tst_utf8_validate tst_utf8_phrases tst_global_fillval	\
 tst_max_var_dims tst_formats tst_def_var_fill tst_err_enddef		\
-tst_default_format
+tst_default_format tst_cdf5_natts
 
 # These are always built, but for parallel builds are run from a test
 # script, because they are parallel-enabled tests.
