@@ -17,9 +17,9 @@
 /* Forward*/
 static int genbin_defineattr(int ncid, Symbol* asym);
 static int genbin_definevardata(int ncid, Symbol* vsym);
-static int genbin_write(Generator*,Symbol*,Bytebuffer*,int,size_t*,size_t*);
-static int genbin_writevar(Generator*,Symbol*,Bytebuffer*,int,size_t*,size_t*);
-static int genbin_writeattr(Generator*,Symbol*,Bytebuffer*,int,size_t*,size_t*);
+static int genbin_write(Generator*,Symbol*,Bytebuffer*,int,const size_t*,const size_t*);
+static int genbin_writevar(Generator*,Symbol*,Bytebuffer*,int,const size_t*,const size_t*);
+static int genbin_writeattr(Generator*,Symbol*,Bytebuffer*,int,const size_t*,const size_t*);
 
 #ifdef USE_NETCDF4
 static int genbin_deftype(Symbol* tsym);
@@ -378,7 +378,7 @@ genbin_defineattr(int ncid, Symbol* asym)
     int stat = NC_NOERR;
     Bytebuffer* databuf = bbNew();
     generator_reset(bin_generator,rootgroup);
-    generate_attrdata(asym,bin_generator,(Writer)genbin_write,databuf);
+    generate_attrdata(asym,bin_generator,genbin_write,databuf);
     stat = nc_reclaim_data(ncid,asym->typ.basetype->nc_id,bbContents(databuf),datalistlen(asym->data));
     bbFree(databuf);
     return stat;
@@ -394,7 +394,7 @@ genbin_definevardata(int ncid, Symbol* vsym)
     if(vsym->data == NULL) goto done;
     databuf = bbNew();
     generator_reset(bin_generator,rootgroup);
-    generate_vardata(vsym,bin_generator,(Writer)genbin_write,databuf);
+    generate_vardata(vsym,bin_generator,genbin_write,databuf);
     stat = nc_reclaim_data(ncid,vsym->typ.basetype->nc_id,bbContents(databuf),datalistlen(vsym->data));
 done:
     bbFree(databuf);
@@ -403,7 +403,7 @@ done:
 
 static int
 genbin_write(Generator* generator, Symbol* sym, Bytebuffer* memory,
-             int rank, size_t* start, size_t* count)
+             int rank, const size_t* start, const size_t* count)
 {
     if(sym->objectclass == NC_ATT)
         return genbin_writeattr(generator,sym,memory,rank,start,count);
@@ -417,7 +417,7 @@ genbin_write(Generator* generator, Symbol* sym, Bytebuffer* memory,
 
 static int
 genbin_writevar(Generator* generator, Symbol* vsym, Bytebuffer* memory,
-                int rank, size_t* start, size_t* count)
+                int rank, const size_t* start, const size_t* count)
 {
     int stat = NC_NOERR;
     char* data = bbContents(memory);
@@ -449,7 +449,7 @@ genbin_writevar(Generator* generator, Symbol* vsym, Bytebuffer* memory,
 
 static int
 genbin_writeattr(Generator* generator, Symbol* asym, Bytebuffer* databuf,
-           int rank, size_t* start, size_t* count)
+           int rank, const size_t* start, const size_t* count)
 {
     int stat = NC_NOERR;
     size_t len;

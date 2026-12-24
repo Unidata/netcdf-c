@@ -34,9 +34,9 @@ static void f77comment(char* cmt);
 static void f77fold(Bytebuffer* lines);
 static void f77flush(void);
 
-static void genf77_write(Generator*,Symbol*,Bytebuffer*,int,size_t*,size_t*);
-static void genf77_writevar(Generator*,Symbol*,Bytebuffer*,int,size_t*,size_t*);
-static void genf77_writeattr(Generator*,Symbol*,Bytebuffer*,int,size_t*,size_t*);
+static int genf77_write(Generator*,Symbol*,Bytebuffer*,int,const size_t*,const size_t*);
+static void genf77_writevar(Generator*,Symbol*,Bytebuffer*,int,const size_t*,const size_t*);
+static void genf77_writeattr(Generator*,Symbol*,Bytebuffer*,int,const size_t*,const size_t*);
 
 
 /*
@@ -449,7 +449,7 @@ genf77_defineattr(Symbol* asym)
     generator_getstate(f77_generator,(void*)&oldstate);
     listfree(oldstate);
     generator_reset(f77_generator,(void*)listnew());
-    generate_attrdata(asym,f77_generator,(Writer)genf77_write,code);
+    generate_attrdata(asym,f77_generator,genf77_write,code);
     bbFree(code);
 }
 
@@ -656,26 +656,30 @@ genf77_definevardata(Symbol* vsym)
     generator_getstate(f77_generator,(void*)&oldstate);
     listfree(oldstate);
     generator_reset(f77_generator,(void*)listnew());
-    generate_vardata(vsym,f77_generator,(Writer)genf77_write,code);
+    generate_vardata(vsym,f77_generator,genf77_write,code);
     bbFree(code);
 }
 
-static void
+static int
 genf77_write(Generator* generator, Symbol* sym, Bytebuffer* code,
-             int rank, size_t* start, size_t* count)
+             int rank, const size_t* start, const size_t* count)
 {
-    if(sym->objectclass == NC_ATT)
+    if(sym->objectclass == NC_ATT) {
 	genf77_writeattr(generator,sym,code,rank,start,count);
+	return NC_NOERR;
+    }
     else if(sym->objectclass == NC_VAR) {
 	genf77_writevar(generator,sym,code,rank,start,count);
+	return NC_NOERR;
     }
     else
 	PANIC("illegal symbol for genf77_write");
+    return NC_EINVAL;
 }
 
 static void
 genf77_writevar(Generator* generator, Symbol* vsym, Bytebuffer* code,
-           int rank, size_t* start, size_t* count)
+           int rank, const size_t* start, const size_t* count)
 {
     Dimset* dimset = &vsym->typ.dimset;
     int typecode = vsym->typ.basetype->typ.typecode;
@@ -809,7 +813,7 @@ genf77_writevar(Generator* generator, Symbol* vsym, Bytebuffer* code,
 
 static void
 genf77_writeattr(Generator* generator, Symbol* asym, Bytebuffer* code,
-	       int rank, size_t* start, size_t* count)
+	       int rank, const size_t* start, const size_t* count)
 {
     Symbol* basetype = asym->typ.basetype;
     /* default assumption */

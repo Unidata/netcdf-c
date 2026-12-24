@@ -27,10 +27,10 @@ static const char* jname(Symbol* sym);
 
 static void genj_defineattr(Symbol* asym);
 static void genj_definevardata(Symbol*);
-static void genj_write(Generator*,Symbol* sym, Bytebuffer* code,
-                       int rank, size_t* start, size_t* count);
-static void genj_writevar(Generator*,Symbol*,Bytebuffer*,int,size_t*,size_t*);
-static void genj_writeattr(Generator*,Symbol*,Bytebuffer*,int,size_t*,size_t*);
+static int genj_write(Generator*,Symbol* sym, Bytebuffer* code,
+                       int rank, const size_t* start, const size_t* count);
+static void genj_writevar(Generator*,Symbol*,Bytebuffer*,int,const size_t*,const size_t*);
+static void genj_writeattr(Generator*,Symbol*,Bytebuffer*,int,const size_t*,const size_t*);
 
 /*
  * Generate code for creating netCDF from in-memory structure.
@@ -395,7 +395,7 @@ genj_defineattr(Symbol* asym)
     ASSERT(asym->data != NULL);
     code = bbNew();
     generator_reset(j_generator,NULL);
-    generate_attrdata(asym,j_generator,(Writer)genj_write,code);
+    generate_attrdata(asym,j_generator,genj_write,code);
     bbFree(code);
 }
 
@@ -407,25 +407,28 @@ genj_definevardata(Symbol* vsym)
     if(vsym->data == NULL) return;
     code = bbNew();
     generator_reset(j_generator,NULL);
-    generate_vardata(vsym,j_generator,(Writer)genj_write,code);
+    generate_vardata(vsym,j_generator,genj_write,code);
     bbFree(code);
 }
 
-static void
+static int
 genj_write(Generator* generator, Symbol* sym, Bytebuffer* code,
-           int rank, size_t* start, size_t* count)
+           int rank, const size_t* start, const size_t* count)
 {
-    if(sym->objectclass == NC_ATT)
+    if(sym->objectclass == NC_ATT) {
 	genj_writeattr(generator,sym,code,rank,start,count);
-    else if(sym->objectclass == NC_VAR)
+	return NC_NOERR;
+    } else if(sym->objectclass == NC_VAR) {
 	genj_writevar(generator,sym,code,rank,start,count);
-    else
+	return NC_NOERR;
+    } else
 	PANIC("illegal symbol for genj_write");
+    return NC_EINVAL;
 }
 
 static void
 genj_writevar(Generator* generator, Symbol* vsym, Bytebuffer* code,
-              int rank, size_t* start, size_t* count)
+              int rank, const size_t* start, const size_t* count)
 {
     Dimset* dimset = &vsym->typ.dimset;
     int typecode = vsym->typ.basetype->typ.typecode;
@@ -514,7 +517,7 @@ genj_writevar(Generator* generator, Symbol* vsym, Bytebuffer* code,
 
 static void
 genj_writeattr(Generator* generator, Symbol* asym, Bytebuffer* code,
-               int rank, size_t* start, size_t* count)
+               int rank, const size_t* start, const size_t* count)
 {
     Symbol* basetype = asym->typ.basetype;
     nc_type typecode = basetype->typ.typecode;
