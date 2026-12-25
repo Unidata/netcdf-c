@@ -36,6 +36,7 @@ See COPYRIGHT for license information.
 
 #define RTAG ']'
 #define LTAG '['
+#define TRIMCHARS " \t\r"
 
 #undef MEMCHECK
 #define MEMCHECK(x) if((x)==NULL) {goto nomem;} else {}
@@ -363,27 +364,16 @@ rcreadline(char** nextlinep)
 static void
 rctrim(char* text)
 {
-    char* p;
-    char* q;
-    size_t len = 0;
+    const char* p;
+    size_t len;
 
-    if(text == NULL || *text == '\0') return;
+    if(text == NULL) return;
 
-    len = strlen(text);
-
-    /* elide upto first non-trimchar */
-    for(q=text,p=text;*p;p++) {
-	if(*p != ' ' && *p != '\t' && *p != '\r') {*q++ = *p;}
-    }
+    p = text + strspn(text,TRIMCHARS);
     len = strlen(p);
-    /* locate last non-trimchar */
-    if(len > 0) {
-        for(size_t i = len; i-->0;) {
-	    p = &text[i];
-	    if(*p != ' ' && *p != '\t' && *p != '\r') {break;}
-	    *p = '\0'; /* elide trailing trimchars */
-        }
-    }
+    while(len > 0 && strchr(TRIMCHARS,p[len-1]) != NULL) len--;
+    memmove(text,p,len);
+    text[len] = '\0';
 }
 
 /* Order the entries: those with urls must be first,
@@ -511,6 +501,8 @@ rccompile(const char* filepath)
             *value = '\0';
             value++;
         }
+        rctrim(key);
+        rctrim(value);
 	/* See if key already exists */
 	entry = rclocate(key,host,urlpath);
 	if(entry == NULL) {
@@ -522,11 +514,9 @@ rccompile(const char* filepath)
     	    entry->key = nulldup(key);
             rctrim(entry->host);
             rctrim(entry->urlpath);
-            rctrim(entry->key);
 	}
 	nullfree(entry->value);
         entry->value = nulldup(value);
-        rctrim(entry->value);
 
 #ifdef DRCDEBUG
 	fprintf(stderr,"rc: host=%s urlpath=%s key=%s value=%s\n",

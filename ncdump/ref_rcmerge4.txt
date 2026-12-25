@@ -1,0 +1,5 @@
+[github.com //a/b] ]|url|->|some value|
+|blank|->||
+|override|->|last|
+|padded|->|two words|
+|path|->|/a dir/b c/cacert.pem|
