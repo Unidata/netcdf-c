@@ -115,8 +115,43 @@ EOF
   return 1;
 }
 
+test_bad_dimnames() {
+  echo "*** testing dimension names that do not match the shape"
+  name='bad_dimnames'
+  # more _ARRAY_DIMENSIONS names than dimensions
+  mkdir -p "${name}_more.zarr/v"
+  echo '{"zarr_format":2}' > "${name}_more.zarr/.zgroup"
+  echo '{"chunks": [4], "compressor": null, "dtype": "<i4", "fill_value": 0, "filters": null, "order": "C", "shape": [4], "zarr_format": 2}' > "${name}_more.zarr/v/.zarray"
+  echo '{"_ARRAY_DIMENSIONS": ["d0","d1","d2","d3","d4","d5","d6","d7"]}' > "${name}_more.zarr/v/.zattrs"
+  # fewer _ARRAY_DIMENSIONS names than dimensions
+  mkdir -p "${name}_fewer.zarr/v"
+  echo '{"zarr_format":2}' > "${name}_fewer.zarr/.zgroup"
+  echo '{"chunks": [4,4], "compressor": null, "dtype": "<i4", "fill_value": 0, "filters": null, "order": "C", "shape": [4,4], "zarr_format": 2}' > "${name}_fewer.zarr/v/.zarray"
+  echo '{"_ARRAY_DIMENSIONS": ["x"]}' > "${name}_fewer.zarr/v/.zattrs"
+  # more nczarr dimension_references than dimensions
+  mkdir -p "${name}_refs.zarr/v"
+  echo '{"zarr_format":2}' > "${name}_refs.zarr/.zgroup"
+  echo '{"_nczarr_group": {"dimensions": {"x": 4}, "arrays": ["v"], "groups": []}, "_nczarr_superblock": {"version": "3.0.0", "format": 2}}' > "${name}_refs.zarr/.zattrs"
+  echo '{"chunks": [4], "compressor": null, "dtype": "<i4", "fill_value": 0, "filters": null, "order": "C", "shape": [4], "zarr_format": 2}' > "${name}_refs.zarr/v/.zarray"
+  echo '{"_nczarr_array": {"dimension_references": ["/x","/x","/x","/x","/x","/x","/x","/x"], "storage": "chunked"}}' > "${name}_refs.zarr/v/.zattrs"
+  for f in more:zarr fewer:zarr refs:nczarr ; do
+    case=`echo $f | cut -d: -f1`
+    mode=`echo $f | cut -d: -f2`
+    set +e
+    "${NCDUMP}" -h "file://${name}_${case}.zarr#mode=${mode},file" > ncdump_${name}_${case}.txt 2>&1
+    ret=$?
+    set -e
+    if test $ret -eq 0 || ! grep -q 'NCZarr error' ncdump_${name}_${case}.txt ; then
+      echo "*** FAIL: ${name}_${case} was not rejected"
+      return 1
+    fi
+  done
+  return 0
+}
+
 # run tests
 test_bad_dtype
+test_bad_dimnames
 test_numpy_scalars
 testnoshape1
 if test "x$FEATURE_S3TESTS" = xyes && test "x$FEATURE_S3_INTERNAL" = xyes ; then
