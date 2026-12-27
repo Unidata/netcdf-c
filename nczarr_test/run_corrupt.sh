@@ -115,8 +115,45 @@ EOF
   return 1;
 }
 
+test_bad_var_names() {
+  echo "*** testing variable names that are not legal netCDF names"
+  name='bad_var_name'
+  vname=`awk 'BEGIN{s=""; for(i=0;i<300;i++) s=s"v"; print s}'`
+  for f in "dotdot:.." "dot:." "long:${vname}" ; do
+    case=`echo "$f" | cut -d: -f1`
+    var=`echo "$f" | cut -d: -f2`
+    mkdir -p "${name}_${case}.zarr"
+    cat > "${name}_${case}.zarr/.zmetadata" <<-EOF
+{"metadata": {".zgroup": {"zarr_format": 2}, "${var}/.zarray": {"chunks": [4], "compressor": null, "dtype": "|u1", "fill_value": 0, "filters": null, "order": "C", "shape": [4], "zarr_format": 2}, "${var}/.zattrs": {"_ARRAY_DIMENSIONS": ["x"]}}, "zarr_consolidated_format": 1}
+EOF
+    set +e
+    "${NCDUMP}" "file://${name}_${case}.zarr#mode=zarr,file,consolidated" > ncdump_${name}_${case}.txt 2>&1
+    ret=$?
+    set -e
+    if test $ret -eq 0 || ! grep -q 'Name contains illegal characters' ncdump_${name}_${case}.txt ; then
+      echo "*** FAIL: ${name}_${case} was not rejected"
+      return 1
+    fi
+  done
+  return 0
+}
+
+test_long_group_name() {
+  echo "*** testing a group name of NC_MAX_NAME bytes"
+  name='long_group_name'
+  gname=`awk 'BEGIN{s=""; for(i=0;i<256;i++) s=s"g"; print s}'`
+  mkdir -p "${name}.zarr"
+  cat > "${name}.zarr/.zmetadata" <<-EOF
+{"metadata": {".zgroup": {"zarr_format": 2}, "${gname}/.zgroup": {"zarr_format": 2}}, "zarr_consolidated_format": 1}
+EOF
+  "${NCDUMP}" -h "file://${name}.zarr#mode=zarr,file,consolidated" > ncdump_${name}.txt
+  grep -q "group: ${gname} {" ncdump_${name}.txt
+}
+
 # run tests
 test_bad_dtype
+test_bad_var_names
+test_long_group_name
 test_numpy_scalars
 testnoshape1
 if test "x$FEATURE_S3TESTS" = xyes && test "x$FEATURE_S3_INTERNAL" = xyes ; then
