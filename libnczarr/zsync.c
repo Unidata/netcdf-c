@@ -1117,9 +1117,9 @@ ncz_read_atts(NC_FILE_INFO_T* file, NC_OBJ* container)
 	    data = NULL;
 	    if(isfillvalue)
 	        fillvalueatt = att;
-	    if(ismaxstrlen && att->nc_typeid == NC_INT)
+	    if(ismaxstrlen && att->nc_typeid == NC_INT && att->len > 0)
 	        zvar->maxstrlen = ((int*)att->data)[0];
-	    if(isdfaltmaxstrlen && att->nc_typeid == NC_INT)
+	    if(isdfaltmaxstrlen && att->nc_typeid == NC_INT && att->len > 0)
 	        zinfo->default_maxstrlen = ((int*)att->data)[0];
 	}
     }
@@ -1373,7 +1373,13 @@ define_var1(NC_FILE_INFO_T* file, NC_GRP_INFO_T* grp, const char* varname)
 	    var->no_fill = 0;
 	    if((stat = NCZ_computeattrdata(var->type_info->hdr.id, &atypeid, jvalue, NULL, &fvlen, &var->fill_value)))
 		goto done;
-	    assert(atypeid == vtype);
+	    /* A fill_value that does not convert to the variable's type
+	       (e.g. a JSON dict or nested list) is stored as JSON text,
+	       which cannot be used as one value of the variable's type. */
+	    if(atypeid != vtype) {
+		nullfree(var->fill_value); var->fill_value = NULL;
+		stat = (THROW(NC_EBADTYPE)); goto done;
+	    }
 	    /* Note that we do not create the _FillValue
 	       attribute here to avoid having to read all
 	       the attributes and thus foiling lazy read.*/

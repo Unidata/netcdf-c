@@ -193,7 +193,7 @@ NCZ_convert1(const NCjson* jsrc, nc_type dsttype, NCbytes* buf)
 	    c = (signed char)zcvt.uint64v;
 	    ncbytesappend(buf,(char)c);
 	    break;
-	default: abort();
+	default: stat = NC_EINVAL; goto done; /* no conversion */
 	}
 	} break;
     case NC_UBYTE: {
@@ -212,7 +212,7 @@ NCZ_convert1(const NCjson* jsrc, nc_type dsttype, NCbytes* buf)
 	    c = (unsigned char)zcvt.uint64v;
 	    ncbytesappend(buf,(char)c);
 	    break;
-	default: abort();
+	default: stat = NC_EINVAL; goto done; /* no conversion */
 	}
 	} break;
     case NC_SHORT: {
@@ -231,7 +231,7 @@ NCZ_convert1(const NCjson* jsrc, nc_type dsttype, NCbytes* buf)
 	    s = (signed short)zcvt.uint64v;
 	    ncbytesappendn(buf,(char*)&s,sizeof(s));
 	    break;
-	default: abort();
+	default: stat = NC_EINVAL; goto done; /* no conversion */
 	}
 	} break;
     case NC_USHORT: {
@@ -250,7 +250,7 @@ NCZ_convert1(const NCjson* jsrc, nc_type dsttype, NCbytes* buf)
 	    s = (unsigned short)zcvt.uint64v;
 	    ncbytesappendn(buf,(char*)&s,sizeof(s));
 	    break;
-	default: abort();
+	default: stat = NC_EINVAL; goto done; /* no conversion */
 	}
 	} break;
     case NC_INT: {
@@ -269,7 +269,7 @@ NCZ_convert1(const NCjson* jsrc, nc_type dsttype, NCbytes* buf)
 	    ii = (signed int)zcvt.uint64v;
 	    ncbytesappendn(buf,(char*)&ii,sizeof(ii));
 	    break;
-	default: abort();
+	default: stat = NC_EINVAL; goto done; /* no conversion */
 	}
 	} break;
     case NC_UINT: {
@@ -288,7 +288,7 @@ NCZ_convert1(const NCjson* jsrc, nc_type dsttype, NCbytes* buf)
 	    ii = (unsigned int)zcvt.uint64v;
 	    ncbytesappendn(buf,(char*)&ii,sizeof(ii));
 	    break;
-	default: abort();
+	default: stat = NC_EINVAL; goto done; /* no conversion */
 	}
 	} break;
     case NC_INT64: {
@@ -306,7 +306,7 @@ NCZ_convert1(const NCjson* jsrc, nc_type dsttype, NCbytes* buf)
 	    ll = (signed long long)zcvt.uint64v;
 	    ncbytesappendn(buf,(char*)&ll,sizeof(ll));
 	    break;
-	default: abort();
+	default: stat = NC_EINVAL; goto done; /* no conversion */
 	}
 	} break;
     case NC_UINT64: {
@@ -324,7 +324,7 @@ NCZ_convert1(const NCjson* jsrc, nc_type dsttype, NCbytes* buf)
 	    ll = (unsigned long long)zcvt.uint64v;
 	    ncbytesappendn(buf,(char*)&ll,sizeof(ll));
 	    break;
-	default: abort();
+	default: stat = NC_EINVAL; goto done; /* no conversion */
 	}
 	} break;
     case NC_FLOAT: {
@@ -341,14 +341,14 @@ NCZ_convert1(const NCjson* jsrc, nc_type dsttype, NCbytes* buf)
 	    break;
 	case NC_STRING: /* Detect special constants encoded as strings e.g. "Nan" */
 	    switch (naninftest(zcvt.strv,&naninf,&naninff)) {
-	    case NC_NAT: abort();
+	    case NC_NAT: stat = NC_EINVAL; goto done; /* not a number */
     	    case NC_FLOAT:
        	    case NC_DOUBLE:
 	        f = naninff; break;
 		break;
 	    }
 	    break;
-	default: abort();
+	default: stat = NC_EINVAL; goto done; /* no conversion */
 	}
         ncbytesappendn(buf,(char*)&f,sizeof(f));
 	} break;
@@ -370,14 +370,14 @@ NCZ_convert1(const NCjson* jsrc, nc_type dsttype, NCbytes* buf)
 			// try to parse string as destination type
 			if(sscanf(zcvt.strv,"%lf",&d))
 				break;
-			abort();
+			stat = NC_EINVAL; goto done; /* not a number */
 		case NC_FLOAT:
 		case NC_DOUBLE:
 	        d = naninf; break;
 		break;
 	    }
 	    break;
-	default: abort();
+	default: stat = NC_EINVAL; goto done; /* no conversion */
 	}
         ncbytesappendn(buf,(char*)&d,sizeof(d));
 	} break;
@@ -399,6 +399,7 @@ NCZ_convert1(const NCjson* jsrc, nc_type dsttype, NCbytes* buf)
 	case NC_INT64:
 	    snprintf(digits,sizeof(digits),"%lli",(long long)zcvt.int64v);
 	    ncbytesappendn(buf,digits,strlen(digits));
+	    break;
     	case NC_UINT64:
 	    snprintf(digits,sizeof(digits),"%lli",(unsigned long long)zcvt.uint64v);
 	    ncbytesappendn(buf,digits,strlen(digits));
@@ -406,7 +407,8 @@ NCZ_convert1(const NCjson* jsrc, nc_type dsttype, NCbytes* buf)
 	case NC_STRING: 
 	    len = strlen(zcvt.strv);
 	    ncbytesappendn(buf,zcvt.strv,len);
-	default: abort();
+	    break;
+	default: stat = NC_EINVAL; goto done; /* no conversion */
 	}	
 	} break;
     default: stat = NC_EINTERNAL; goto done;
