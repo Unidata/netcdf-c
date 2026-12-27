@@ -330,8 +330,15 @@ read_coord_dimids(NC_GRP_INFO_T *grp, NC_VAR_INFO_T *var)
     if (npoints != var->ndims)
         BAIL(NC_EATTMETA);
 
-    /* Read the dimids for this var. */
-    if (H5Aread(coord_attid, coord_att_typeid, var->dimids) < 0)
+    /* The hidden coordinates attribute holds one integer dimid per
+     * dimension. Reject anything else, so a file whose attribute has a
+     * wider element type cannot overrun the var->dimids buffer. */
+    if (H5Tget_class(coord_att_typeid) != H5T_INTEGER)
+        BAIL(NC_EATTMETA);
+
+    /* Read the dimids for this var. Convert to the native int type of
+     * var->dimids so the read size matches the buffer. */
+    if (H5Aread(coord_attid, H5T_NATIVE_INT, var->dimids) < 0)
         BAIL(NC_EATTMETA);
     LOG((4, "read dimids for this var"));
 
