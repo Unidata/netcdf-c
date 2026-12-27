@@ -115,8 +115,59 @@ EOF
   return 1;
 }
 
+test_bad_chunks() {
+  echo "*** testing chunks that do not match the shape"
+  name='bad_chunks'
+  # more chunk sizes than dimensions, and more than NC_MAX_VAR_DIMS
+  mkdir -p "${name}_long.zarr/v"
+  echo '{"zarr_format":2}' > "${name}_long.zarr/.zgroup"
+  longchunks=`awk 'BEGIN{s="1"; for(i=0;i<1100;i++) s=s",1"; print s}'`
+  cat > "${name}_long.zarr/v/.zarray" <<-EOF
+{"chunks": [${longchunks}], "compressor": null, "dtype": "<i4", "fill_value": 0, "filters": null, "order": "C", "shape": [1], "zarr_format": 2}
+EOF
+  # fewer chunk sizes than dimensions
+  mkdir -p "${name}_short.zarr/v"
+  echo '{"zarr_format":2}' > "${name}_short.zarr/.zgroup"
+  cat > "${name}_short.zarr/v/.zarray" <<-EOF
+{"chunks": [1], "compressor": null, "dtype": "<i4", "fill_value": 0, "filters": null, "order": "C", "shape": [4,4], "zarr_format": 2}
+EOF
+  for f in long short ; do
+    set +e
+    "${NCDUMP}" -h "file://${name}_${f}.zarr#mode=zarr,file" > ncdump_${name}_${f}.txt 2>&1
+    ret=$?
+    set -e
+    if test $ret -eq 0 || ! grep -q 'NCZarr error' ncdump_${name}_${f}.txt ; then
+      echo "*** FAIL: ${name}_${f} was not rejected"
+      return 1
+    fi
+  done
+  return 0
+}
+
+test_chunk_overflow() {
+  echo "*** testing chunk sizes whose product overflows"
+  name='chunk_overflow'
+  mkdir -p "${name}.zarr/v"
+  echo '{"zarr_format":2}' > "${name}.zarr/.zgroup"
+  # 4611686018427387905 * 4 elements * 4 bytes wraps to 16 bytes
+  echo '{"chunks": [4611686018427387905, 4], "compressor": null, "dtype": "<i4", "fill_value": 0, "filters": null, "order": "C", "shape": [3, 4], "zarr_format": 2}' > "${name}.zarr/v/.zarray"
+  echo '{"_ARRAY_DIMENSIONS": ["x", "y"]}' > "${name}.zarr/v/.zattrs"
+  printf '\001\000\000\000\002\000\000\000\003\000\000\000\004\000\000\000' > "${name}.zarr/v/0.0"
+  set +e
+  "${NCDUMP}" "file://${name}.zarr#mode=zarr,file" > ncdump_${name}.txt 2>&1
+  ret=$?
+  set -e
+  if test $ret -eq 0 || ! grep -q 'NCZarr error' ncdump_${name}.txt ; then
+    echo "*** FAIL: ${name} was not rejected"
+    return 1
+  fi
+  return 0
+}
+
 # run tests
 test_bad_dtype
+test_bad_chunks
+test_chunk_overflow
 test_numpy_scalars
 testnoshape1
 if test "x$FEATURE_S3TESTS" = xyes && test "x$FEATURE_S3_INTERNAL" = xyes ; then
