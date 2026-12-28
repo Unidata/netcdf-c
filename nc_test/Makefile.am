@@ -131,6 +131,9 @@ if NETCDF_ENABLE_CDF5
 # detect and report error code NC_ENOTNC.
 TESTS          += run_cdf5.sh
 check_PROGRAMS += tst_open_cdf5
+# tst_cdf5_short_header checks that a CDF-5 header that stops inside the
+# numrecs field is rejected instead of read past the end of the buffer.
+TESTPROGRAMS   += tst_cdf5_short_header
 if LARGE_FILE_TESTS
 TESTPROGRAMS   += tst_large_cdf5 tst_cdf5_begin
 endif

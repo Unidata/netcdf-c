@@ -1565,6 +1565,16 @@ nc_get_NC(NC3_INFO* ncp)
 
 	{
 	size_t nrecs = 0;
+	const size_t nrecs_xsz = (gs.version == 5) ? X_SIZEOF_INT64 : X_SIZEOF_SIZE_T;
+
+	/* numrecs is decoded inline below, so it needs the bounds check that
+	 * check_v1hs() gives every other header field.  The whole header comes
+	 * out of this one buffer, so a short file is not a netcdf file. */
+	if((char *)gs.pos > (char *)gs.end
+	   || nrecs_xsz > (size_t)((char *)gs.end - (char *)gs.pos)) {
+		status = NC_ENOTNC;
+		goto unwind_get;
+	}
        	if (gs.version == 5) {
 		unsigned long long tmp = 0;
 		status = ncx_get_uint64((const void **)(&gs.pos), &tmp);
