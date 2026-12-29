@@ -182,9 +182,8 @@ these mailing list actions:
 * [subscribe: non-digest](mailto:netcdfgroup-join@unidata.ucar.edu) ]
 * [subscribe: digest](mailto:netcdfgroup-request@unidata.ucar.edu?subject=subscribe%0A%20%20%20%20%20%20%20%20%20%20digest)
 ]
-* [change subscription options](http://mailman.unidata.ucar.edu/mailman/options/netcdfgroup)
-* [view posts](/mailing_lists/archives/netcdfgroup/)
-* [search archives](/search.jsp).
+* [change subscription options](https://mailman.unidata.ucar.edu/mailman/options/netcdfgroup)
+* [search archives](https://mailinglists.unidata.ucar.edu/archives/netcdfgroup/)
 
 ----------
 
@@ -209,7 +208,7 @@ subject at
 A summary of Unidata's recommendations is available from
 [https://www.unidata.ucar.edu/software/netcdf/time/recs.html](https://www.unidata.ucar.edu/software/netcdf/time/recs.html).
 Briefly, we recommend use of the units conventions supported by the
-[udunits library](/software/udunits/) for time and other units
+[udunits library](https://www.unidata.ucar.edu/software/udunits/) for time and other units
 attributes.
 
 Other groups have established more specific conventions that include the
@@ -273,7 +272,7 @@ and Processing Systems for Meteorology, Oceanography, and Hydrology,
 Anaheim, California, American Meteorology Society, pp. 33-40, February
 1990.
 
-Rew, R. K. and G. P. Davis, " [Unidata's netCDF Interface for Data Access: Status and Plans](/netcdf/ams97.html)," Thirteenth International Conference on Interactive Information and Processing Systems for Meteorology, Oceanography, and Hydrology, Anaheim, California, American Meteorology Society, February 1997.
+Rew, R. K. and G. P. Davis, " [Unidata's netCDF Interface for Data Access: Status and Plans](https://unidata.ucar.edu/software/netcdf/ams97.html)," Thirteenth International Conference on Interactive Information and Processing Systems for Meteorology, Oceanography, and Hydrology, Anaheim, California, American Meteorology Society, February 1997.
 
 ----------
 
@@ -650,8 +649,8 @@ How many netCDF data models are there? {#How-many-netCDF-data-models-are-there}
 -----------------
 
 There are only two netCDF data models, the [classic
-model](/netcdf/workshops/2008/datamodel/NcClassicModel.html) and the [enhanced
-model](/netcdf/workshops/2008/netcdf4/Nc4DataModel.html) (also called the
+model](https://unidata.ucar.edu/software/netcdf/workshops/2008/datamodel/NcClassicModel.html) and the [enhanced
+model](https://unidata.ucar.edu/software/netcdf/workshops/2008/netcdf4/Nc4DataModel.html) (also called the
 netCDF-4 data model). The classic model is the simpler of the two, and is used
 for all data stored in classic CDF-1 format, 64-bit offset CDF-2 format, 64-bit
 data CDF-5 format, or netCDF-4 classic model format. The enhanced model
@@ -744,9 +743,9 @@ What is the "enhanced data model" of netCDF-4, and how does it differ from the n
 
 
 The enhanced model (sometimes referred to as the netCDF-4 data model) is
-an extension to the [classic model](/netcdf/workshops/2008/datamodel/NcClassicModel.html) that adds more powerful forms of data representation and data types at the expense of some additional complexity. Specifically, it adds six new primitive data types, four kinds of user-defined data types, multiple unlimited
+an extension to the [classic model](https://unidata.ucar.edu/software/netcdf/workshops/2008/datamodel/NcClassicModel.html) that adds more powerful forms of data representation and data types at the expense of some additional complexity. Specifically, it adds six new primitive data types, four kinds of user-defined data types, multiple unlimited
 dimensions, and groups to organize data hierarchically and provide
-scopes for names. A [picture](/netcdf/workshops/2008/netcdf4/Nc4DataModel.html) of the enhanced data model, with the extensions to the classic model
+scopes for names. A [picture](https://unidata.ucar.edu/software/netcdf/workshops/2008/netcdf4/Nc4DataModel.html) of the enhanced data model, with the extensions to the classic model
 highlighted in red, is available from the online netCDF workshop.
 
 Although data represented with the classic model can also be represented
@@ -803,7 +802,7 @@ or you can specify chunking with the "-c" option.
 To do this within a program, or if you want different variables to have
 different levels of deflation, define compression properties when each
 variable is defined. The function to call is
-[nc_def_var_deflate](/netcdf-c.html#nc_005fdef_005fvar_005fdeflate)
+[nc_def_var_deflate](https://unidata.ucar.edu/software/netcdf-c.html#nc_005fdef_005fvar_005fdeflate)
 for C programs, [nf90_def_var_deflate](https://docs.unidata.ucar.edu/netcdf-c/current/netcdf-f90.html#NF90_005fDEF_005fVAR_005fDEFLATE) for Fortran 90 programs, [NF_DEF_VAR_DEFLATE](https://docs.unidata.ucar.edu/netcdf-c/current/netcdf-f77.html#NF_005fDEF_005fVAR_005fDEFLATE) for Fortran 77. For C++ programs, the experimental cxx4 API may be used,
 assuming you have configured with --enable-cxx-4.
 
