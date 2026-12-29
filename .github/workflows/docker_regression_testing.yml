@@ -34,7 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Pull and Run netCDF Regression Tests
-        uses: Unidata/netcdf-test-action@v3
+        uses: Unidata/netcdf-test-action@v4
         with:
           repo-type: '${{ matrix.repo-type }}'
           run-c: 'TRUE'
@@ -64,7 +64,7 @@ jobs:
       steps:
         - uses: actions/checkout@v7
         - name: Pull and Run netCDF Regression Tests
-          uses: Unidata/netcdf-test-action@v3
+          uses: Unidata/netcdf-test-action@v4
           with:
             repo-type: '${{ matrix.repo-type }}'
             run-c: 'TRUE'
@@ -98,7 +98,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Pull and Run netCDF Regression Tests
-        uses: Unidata/netcdf-test-action@v3
+        uses: Unidata/netcdf-test-action@v4
         with:
           repo-type: '${{ matrix.repo-type }}'
           run-c: 'TRUE'
@@ -134,7 +134,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Pull and Run netCDF Regression Tests
-        uses: Unidata/netcdf-test-action@v3
+        uses: Unidata/netcdf-test-action@v4
         with:
           repo-type: '${{ matrix.repo-type }}'
           run-c: 'TRUE'
@@ -168,7 +168,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Pull and Run netCDF Regression Tests
-        uses: Unidata/netcdf-test-action@v3
+        uses: Unidata/netcdf-test-action@v4
         with:
           repo-type: '${{ matrix.repo-type }}'
           run-c: 'FALSE'
