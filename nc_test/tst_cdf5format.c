@@ -160,6 +160,7 @@ int main(int argc, char* argv[])
    }
    SUMMARIZE_ERR;
 
+#ifdef NETCDF_ENABLE_CDF5
    printf("\nWrite using CDF-5; Read using PNETCDF...");
    {
       /* Create a file with CDF5. */
@@ -180,7 +181,9 @@ int main(int argc, char* argv[])
       if (nc_close(ncid)) ERR;
    }
    SUMMARIZE_ERR;
-
+#else
+   printf("\nSkipping CDF-5 interoperability test: native CDF-5 support is disabled.\n");
+#endif
    MPI_Finalize();
    FINAL_RESULTS;
    return 0;
