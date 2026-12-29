@@ -791,6 +791,11 @@ nc4_open_file(const char *path, int mode, void* parameters, int ncid)
     if (!(mode & (NC_INMEMORY | NC_DISKLESS)) && mpiinfo != NULL) {
         /* If this is a parallel file create, set up the file creation
          * property list. */
+        /* Start with null handles, so that the cleanup in
+         * nc4_close_netcdf4_file() does not try to free handles that
+         * were never set if the setup below fails. */
+        nc4_info->comm = MPI_COMM_NULL;
+        nc4_info->info = MPI_INFO_NULL;
         nc4_info->parallel = NC_TRUE;
         LOG((4, "opening parallel file with MPI/IO"));
         if (H5Pset_fapl_mpio(fapl_id, mpiinfo->comm, mpiinfo->info) < 0)
