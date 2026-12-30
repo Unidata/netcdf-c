@@ -2087,6 +2087,42 @@ NC4_get_vars(int ncid, int varid, const size_t *startp, const size_t *countp,
         }
     }
 
+    /* A clipped rectangle generally is not a contiguous prefix of
+     * the requested array. For atomic numeric values place it directly
+     * in the full memory layout and fill only its complement. */
+    if (provide_fill && var->type_info->hdr.id >= NC_BYTE &&
+        var->type_info->hdr.id <= NC_UINT64 && var->type_info->hdr.id != NC_CHAR)
+    {
+        hsize_t requested[NC_MAX_VAR_DIMS], origin[NC_MAX_VAR_DIMS];
+        hid_t native = hdf5_type->native_hdf_typeid;
+
+        for (d2 = 0; d2 < var->ndims; d2++)
+        {
+            requested[d2] = countp[d2];
+            origin[d2] = 0;
+        }
+        if ((mem_spaceid = H5Screate_simple(var->ndims, requested, NULL)) < 0)
+            BAIL(NC_EHDFERR);
+        if (!no_read && H5Sselect_hyperslab(mem_spaceid, H5S_SELECT_NOTB,
+                                            origin, NULL, count, NULL) < 0)
+            BAIL(NC_EHDFERR);
+        if (nc4_get_fill_value(h5, var, &fillvalue) < 0)
+            BAIL(NC_EHDFERR);
+        if (H5Dfill(fillvalue, native, bufr, native, mem_spaceid) < 0)
+            BAIL(NC_EHDFERR);
+
+        if (no_read)
+        {
+            if (H5Sclose(mem_spaceid) < 0)
+                BAIL(NC_EHDFERR);
+            mem_spaceid = 0;
+        }
+        else if (H5Sselect_hyperslab(mem_spaceid, H5S_SELECT_SET,
+                                     origin, NULL, count, NULL) < 0)
+            BAIL(NC_EHDFERR);
+        provide_fill = 0;
+    }
+
     if (!no_read)
     {
         /* Now you would think that no one would be crazy enough to write
@@ -2111,9 +2147,9 @@ NC4_get_vars(int ncid, int varid, const size_t *startp, const size_t *countp,
             if (herr < 0)
                 BAIL(NC_EHDFERR);
 
-            /* Create a space for the memory, just big enough to hold the slab
-               we want. */
-            if ((mem_spaceid = H5Screate_simple((int)var->ndims, count, NULL)) < 0)
+            /* A padded numeric read already has its full memory space. */
+            if (!mem_spaceid &&
+                (mem_spaceid = H5Screate_simple((int)var->ndims, count, NULL)) < 0)
                 BAIL(NC_EHDFERR);
         }
 
