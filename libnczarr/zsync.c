@@ -1387,6 +1387,7 @@ define_var1(NC_FILE_INFO_T* file, NC_GRP_INFO_T* grp, const char* varname)
 	
 	/* Process the rank */
 	zarr_rank = NCJarraylength(jvalue);
+	if(zarr_rank > NC_MAX_VAR_DIMS) {stat = (THROW(NC_ENCZARR)); goto done;}
 	if(zarr_rank == 0) {
 	    // No shape, no chunks, no (xarray) dimensions => scalar
 	    if(zvar->xarray == NULL) {
@@ -1444,13 +1445,20 @@ define_var1(NC_FILE_INFO_T* file, NC_GRP_INFO_T* grp, const char* varname)
 	    var->storage = NC_CHUNKED;
 	    if(var->ndims != rank)
 		{stat = (THROW(NC_ENCZARR)); goto done;}
+	    /* chunks must have one entry per dimension */
+	    if(jvalue == NULL || NCJarraylength(jvalue) != zarr_rank)
+		{stat = (THROW(NC_ENCZARR)); goto done;}
 	    if((var->chunksizes = malloc(sizeof(size_t)*(size_t)zarr_rank)) == NULL)
 		{stat = NC_ENOMEM; goto done;}
 	    if((stat = decodeints(jvalue, chunks))) goto done;
 	    /* validate the chunk sizes */
 	    zvar->chunkproduct = 1;
 	    for(j=0;j<rank;j++) {
+		size_t tsize = (var->type_info->size > 0 ? var->type_info->size : 1);
 		if(chunks[j] == 0)
+		    {stat = (THROW(NC_ENCZARR)); goto done;}
+		/* the chunk size in bytes must not overflow */
+		if(zvar->chunkproduct > (size64_t)SIZE_MAX / tsize / chunks[j])
 		    {stat = (THROW(NC_ENCZARR)); goto done;}
 		var->chunksizes[j] = (size_t)chunks[j];
 		zvar->chunkproduct *= chunks[j];
