@@ -1090,12 +1090,14 @@ ncz_read_atts(NC_FILE_INFO_T* file, NC_OBJ* container)
 		if(strcmp(aname,NC_XARRAY_DIMS)==0 && var != NULL && (ra->flags & HIDDENATTRFLAG)) {
   	            /* store for later */
 		    size_t i;
-		    assert(NCJsort(value) == NCJ_ARRAY);
+		    if(NCJsort(value) != NCJ_ARRAY)
+		        {stat = (THROW(NC_ENCZARR)); goto done;} /*malformed*/
 		    if((zvar->xarray = nclistnew())==NULL)
 		        {stat = NC_ENOMEM; goto done;}
 		    for(i=0;i<NCJarraylength(value);i++) {
 			const NCjson* k = NCJith(value,i);
-			assert(k != NULL && NCJsort(k) == NCJ_STRING);
+			if(NCJsort(k) != NCJ_STRING)
+			    {stat = (THROW(NC_ENCZARR)); goto done;} /*malformed*/
 			nclistpush(zvar->xarray,strdup(NCJstring(k)));
 		    }
 		}
@@ -1330,14 +1332,16 @@ define_var1(NC_FILE_INFO_T* file, NC_GRP_INFO_T* grp, const char* varname)
 	/* Extract dimrefs list	 */
 	if((stat = dictgetalt(jncvar,"dimension_references","dimrefs",&jdimrefs))) goto done;
 	if(jdimrefs != NULL) { /* Extract the dimref names */
-	    assert((NCJsort(jdimrefs) == NCJ_ARRAY));
+	    if(NCJsort(jdimrefs) != NCJ_ARRAY)
+		{stat = (THROW(NC_ENCZARR)); goto done;}
 	    if(zvar->scalar) {
 		assert(NCJarraylength(jdimrefs) == 0);	       
 	    } else {
 		rank = NCJarraylength(jdimrefs);
 		for(j=0;j<rank;j++) {
 		    const NCjson* dimpath = NCJith(jdimrefs,j);
-		    assert(NCJsort(dimpath) == NCJ_STRING);
+		    if(NCJsort(dimpath) != NCJ_STRING)
+			{stat = (THROW(NC_ENCZARR)); goto done;}
 		    nclistpush(dimnames,strdup(NCJstring(dimpath)));
 		}
 	    }
@@ -1829,8 +1833,9 @@ parsedimrefs(NC_FILE_INFO_T* file, NClist* dimnames, size64_t* shape, NC_DIM_INF
 		break;
 	    }
 	}
-	if(dims[i] == NULL && create) {
+	if(dims[i] == NULL) {
 	    /* If not found and create then create it */
+	    if(!create) {stat = (THROW(NC_EBADDIM)); goto done;}
 	    if((stat = createdim(file, g, dimname, shape[i], &dims[i])))
 	        goto done;
 	} else {
@@ -1972,6 +1977,10 @@ computedimrefs(NC_FILE_INFO_T* file, NC_VAR_INFO_T* var, int purezarr, int xarra
 	    nclistpush(dimnames,strdup(zdimname));
 	}
     }
+
+    /* There must be exactly one dimension name per dimension */
+    if(nclistlength(dimnames) != (size_t)ndims)
+        {stat = (THROW(NC_ENCZARR)); goto done;}
 
     /* Now, use dimnames to get the dims; create if necessary */
     if((stat = parsedimrefs(file,dimnames,shapes,dims,createdims)))
