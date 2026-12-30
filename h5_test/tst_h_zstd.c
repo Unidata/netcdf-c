@@ -181,5 +181,71 @@ main()
     }
 
     SUMMARIZE_ERR;
+    printf("*** Checking HDF5 zstd filter with no level parameter...");
+#define DIM1_LEN_1000 1000
+    {
+        H5Z_filter_t filter;
+        hid_t propid;
+        unsigned int flags, cd_values[NUM_CD_ELEM], filter_config;
+        size_t cd_nelems = NUM_CD_ELEM;
+        size_t namelen = MAX_NAME;
+        char name[MAX_NAME + 1];
+        unsigned int id = H5Z_FILTER_ZSTD;
+        int int_out[DIM1_LEN_1000];
+        int int_in[DIM1_LEN_1000];
+        int i;
+
+        for (i = 0; i < DIM1_LEN_1000; i++)
+            int_out[i] = i % 10;
+
+        /* Open file and create group. */
+        if ((fileid = H5Fcreate(FILE_NAME, H5F_ACC_TRUNC, H5P_DEFAULT,
+                                H5P_DEFAULT)) < 0) ERR;
+        if ((grpid = H5Gcreate1(fileid, GRP_NAME, 0)) < 0) ERR;
+
+        /* Write an array of ints with zstandard compression and no
+         * cd_values, so the filter must use the default level. */
+        dims[0] = DIM1_LEN_1000;
+        if ((propid = H5Pcreate(H5P_DATASET_CREATE)) < 0) ERR;
+        if (H5Pset_layout(propid, H5D_CHUNKED)) ERR;
+        if (H5Pset_chunk(propid, 1, dims)) ERR;
+        if (H5Pset_filter(propid, id, H5Z_FLAG_OPTIONAL, 0, NULL)) ERR;
+        if ((spaceid = H5Screate_simple(1, dims, dims)) < 0) ERR;
+        if ((datasetid = H5Dcreate1(grpid, VAR_INT_NAME, H5T_NATIVE_INT,
+                                   spaceid, propid)) < 0) ERR;
+        if (H5Dwrite(datasetid, H5T_NATIVE_INT, H5S_ALL, H5S_ALL, H5P_DEFAULT,
+                     int_out) < 0) ERR;
+        if (H5Dclose(datasetid) < 0 ||
+            H5Pclose(propid) < 0 ||
+            H5Sclose(spaceid) < 0 ||
+            H5Gclose(grpid) < 0 ||
+            H5Fclose(fileid) < 0)
+            ERR;
+
+        /* Now reopen the file and check. */
+        if ((fileid = H5Fopen(FILE_NAME, H5F_ACC_RDONLY, H5P_DEFAULT)) < 0) ERR;
+        if ((grpid = H5Gopen1(fileid, GRP_NAME)) < 0) ERR;
+        if ((datasetid = H5Dopen1(grpid, VAR_INT_NAME)) < 0) ERR;
+        if ((propid = H5Dget_create_plist(datasetid)) < 0) ERR;
+        if ((filter = H5Pget_filter2(propid, 0, &flags, &cd_nelems, cd_values,
+                                     namelen, name, &filter_config)) < 0) ERR;
+        if (filter != H5Z_FILTER_ZSTD || cd_nelems != 0) ERR;
+
+        /* The filter is optional, so if it fails HDF5 stores the chunk
+         * uncompressed instead of returning an error. */
+        if (H5Dget_storage_size(datasetid) >= sizeof(int_out)) ERR;
+
+        if (H5Dread(datasetid, H5T_NATIVE_INT, H5S_ALL, H5S_ALL, H5P_DEFAULT,
+                     int_in) < 0) ERR;
+        for (i = 0; i < DIM1_LEN_1000; i++)
+            if (int_in[i] != int_out[i]) ERR;
+        if (H5Dclose(datasetid) < 0 ||
+            H5Pclose(propid) < 0 ||
+            H5Gclose(grpid) < 0 ||
+            H5Fclose(fileid) < 0)
+            ERR;
+    }
+
+    SUMMARIZE_ERR;
     FINAL_RESULTS;
 }

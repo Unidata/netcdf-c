@@ -101,7 +101,7 @@ init_dispatchers(void)
 
     tst_dispatcher.def_dim = NC_RO_def_dim;
     tst_dispatcher.inq_dimid = NC4_inq_dimid;
-    tst_dispatcher.inq_dim = HDF5_inq_dim;
+    tst_dispatcher.inq_dim = NC4_inq_dim;
     tst_dispatcher.inq_unlimdim = NC4_inq_unlimdim;
     tst_dispatcher.rename_dim = NC_RO_rename_dim;
 
@@ -309,6 +309,21 @@ main(int argc, char **argv)
             if (nc_def_user_format(NC_CLASSIC_MODEL, &tst_dispatcher, 
                                    magic_number) != NC_EINVAL) ERR;
         }
+
+        /* A UDF mode combined with a netcdf3 flag and a magic number is
+         * rejected, for any slot including the highest one. */
+        if (nc_def_user_format(NC_UDF(63) | NC_64BIT_OFFSET, &tst_dispatcher,
+                               magic_number) != NC_EINVAL) ERR;
+        if (nc_def_user_format(NC_UDF(0) | NC_64BIT_DATA, &tst_dispatcher,
+                               magic_number) != NC_EINVAL) ERR;
+
+        /* An out-of-range slot number must be rejected, not silently
+         * aliased to a valid slot. NC_UDF(64) would alias slot 0 and
+         * NC_UDF(70) would alias slot 6 if the overflow bits above the
+         * slot number field were ignored. */
+        if (nc_def_user_format(NC_UDF(64), &tst_dispatcher, NULL) != NC_EINVAL) ERR;
+        if (nc_def_user_format(NC_UDF(70), &tst_dispatcher, NULL) != NC_EINVAL) ERR;
+        if (nc_inq_user_format(NC_UDF(64), NULL, NULL) != NC_EINVAL) ERR;
     }
     SUMMARIZE_ERR;
     printf("*** testing self-registration init pattern (returns NC_Dispatch*)...");

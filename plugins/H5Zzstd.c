@@ -92,12 +92,6 @@ H5Z_filter_zstd(unsigned int flags, size_t cd_nelmts,
   size_t err;
   unsigned long long dsize;
 
-  /* Get level parameter */
-  if(cd_nelmts != 1) {
-      fprintf(stderr, "zstd: no level specified\n");
-      goto cleanupAndFail;
-  }
-
   /* Prepare the input buffer. */
   inbuflen = nbytes;
   inbuf = (char*)*buf;
@@ -143,7 +137,9 @@ H5Z_filter_zstd(unsigned int flags, size_t cd_nelmts,
       goto cleanupAndFail;
     }
 
-    level = (int)cd_values[0];
+    /* cd_values[0], the compression level, is optional, as in The HDF
+       Group's reference zstd filter (hdf5_plugins ZSTD/src/H5Zzstd.c). */
+    level = (cd_nelmts > 0) ? (int)cd_values[0] : ZSTD_CLEVEL_DEFAULT;
     dsize = ZSTD_compress(outbuf, outbuflen, inbuf, inbuflen, level);
     err = (size_t)dsize;
     if(ZSTD_isError(err)) {

@@ -9,10 +9,13 @@
 #include "nc_tests.h"
 #include "err_macros.h"
 #include "netcdf.h"
+#include "netcdf_filter.h"
+#include <sys/stat.h>
 
 #define FILE_NAME "tst_zstd.nc"
 #define VAR_FLOAT_NAME "GALE_data"
 #define VAR_DOUBLE_NAME "ERICA_data"
+#define VAR_INT_NAME "BOB_data"
 #define NDIM2 2
 #define DIM1_NAME "x"
 #define DIM1_LEN 2
@@ -72,7 +75,41 @@ main(int argc, char **argv)
    }
 
    SUMMARIZE_ERR;
-   SUMMARIZE_ERR;
+   printf("*** testing netcdf-4 zstd with no level parameter...");
+#define NOLEVEL_LEN 100000
+   {
+      static int int_out[NOLEVEL_LEN], int_in[NOLEVEL_LEN];
+      int dimid, varid, hasfilter, level;
+      size_t nparams;
+      struct stat st;
 
+      for (i = 0; i < NOLEVEL_LEN; i++)
+         int_out[i] = i % 10;
+
+      /* Define zstd with no cd_values, so the filter uses its default level. */
+      if (nc_create(FILE_NAME, NC_NETCDF4|NC_CLOBBER, &ncid)) ERR;
+      if (nc_def_dim(ncid, DIM1_NAME, NOLEVEL_LEN, &dimid)) ERR;
+      if (nc_def_var(ncid, VAR_INT_NAME, NC_INT, 1, &dimid, &varid)) ERR;
+      if (nc_def_var_filter(ncid, varid, H5Z_FILTER_ZSTD, 0, NULL)) ERR;
+      if (nc_put_var_int(ncid, varid, int_out)) ERR;
+      if (nc_close(ncid)) ERR;
+
+      /* The filter is optional in HDF5, so a failing filter would leave the
+       * data uncompressed instead of returning an error. */
+      if (stat(FILE_NAME, &st)) ERR;
+      if (st.st_size >= (off_t)sizeof(int_out) / 4) ERR;
+
+      if (nc_open(FILE_NAME, NC_NOWRITE, &ncid)) ERR;
+      if (nc_inq_var_filter_info(ncid, varid, H5Z_FILTER_ZSTD, &nparams, NULL)) ERR;
+      if (nparams != 0) ERR;
+      if (nc_inq_var_zstandard(ncid, varid, &hasfilter, &level)) ERR;
+      if (!hasfilter || level != 3) ERR;
+      if (nc_get_var_int(ncid, varid, int_in)) ERR;
+      for (i = 0; i < NOLEVEL_LEN; i++)
+         if (int_in[i] != int_out[i]) ERR;
+      if (nc_close(ncid)) ERR;
+   }
+
+   SUMMARIZE_ERR;
    FINAL_RESULTS;
 }

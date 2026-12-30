@@ -47,8 +47,11 @@ ut_zinfer_SOURCES = ut_zinfer.c ${commonsrc}
 TESTS += ut_zinfer
 
 test_fillonlyz_SOURCES = test_fillonlyz.c ${testcommonsrc}
+test_nczarr_max_name_SOURCES = test_nczarr_max_name.c ${testcommonsrc}
+test_shorter_content_SOURCES = test_shorter_content.c ${testcommonsrc}
+test_write_after_sync_SOURCES = test_write_after_sync.c ${testcommonsrc}
 
-check_PROGRAMS += test_fillonlyz test_quantize test_notzarr
+check_PROGRAMS += test_fillonlyz test_quantize test_notzarr test_nczarr_max_name test_shorter_content test_write_after_sync
 
 # Unlimited Dimension tests
 if USE_HDF5
@@ -72,6 +75,7 @@ endif
 TESTS += run_ncgen4.sh
 
 TESTS += run_quantize.sh
+TESTS += run_write_after_sync.sh
 TESTS += run_purezarr.sh
 TESTS += run_interop.sh
 TESTS += run_misc.sh
@@ -90,6 +94,9 @@ endif
 # Unlimited Dimension tests (at least in part)
 TESTS += run_mud.sh
 TESTS += test_unlim_vars
+
+TESTS += test_nczarr_max_name
+TESTS += test_shorter_content
 
 if USE_HDF5
 # Unlimited Dimension tests
@@ -218,6 +225,7 @@ run_nccopyz.sh run_fillonlyz.sh run_chunkcases.sh test_nczarr.sh run_perf_chunks
 run_purezarr.sh run_interop.sh run_misc.sh \
 run_filter.sh run_filter_errors.sh \
 run_newformat.sh run_nczarr_fill.sh run_quantize.sh \
+run_write_after_sync.sh \
 run_jsonconvention.sh run_nczfilter.sh run_unknown.sh \
 run_scalar.sh run_strings.sh run_nulls.sh run_notzarr.sh run_external.sh run_s3_credentials.sh\
 run_unlim_io.sh run_corrupt.sh run_oldkeys.sh run_xarray_misc.sh run_cachetest.sh
@@ -290,6 +298,7 @@ test_put_vars_two_unlim_dim.c: $(top_srcdir)/nc_test4/tst_put_vars_two_unlim_dim
 	rm -f $@
 	echo "#define TESTNCZARR" > $@
 	cat $(top_srcdir)/nc_test4/tst_put_vars_two_unlim_dim.c >> $@
+
 
 test_chunking.c: $(top_srcdir)/ncdump/tst_chunking.c
 	rm -f $@

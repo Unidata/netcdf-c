@@ -171,6 +171,15 @@ testzstd() {
   if ! avail zstd; then return 0; fi
   runfilter $zext zstd '32015,1' '[{\"id\": \"zstd\",\"level\": 1}]'
   diff -b -w "tmp_filt_zstd.cdl" "tmp_filt_zstd.dump"
+  # The level is optional; NCZarr stores the default as level 0
+  runfilter $zext zstdnolevel '32015' '[{\"id\": \"zstd\",\"level\": 0}]'
+  if test "x$TESTNCZARR" = x1 ; then
+    sed -e 's/_Filter = "32015"/_Filter = "32015,0"/' \
+	< tmp_filt_zstdnolevel.cdl > tmp_filt_zstdnolevelx.cdl
+  else
+    cp tmp_filt_zstdnolevel.cdl tmp_filt_zstdnolevelx.cdl
+  fi
+  diff -b -w "tmp_filt_zstdnolevelx.cdl" "tmp_filt_zstdnolevel.dump"
 }
 
 testset() {

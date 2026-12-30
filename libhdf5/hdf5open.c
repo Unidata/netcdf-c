@@ -791,6 +791,11 @@ nc4_open_file(const char *path, int mode, void* parameters, int ncid)
     if (!(mode & (NC_INMEMORY | NC_DISKLESS)) && mpiinfo != NULL) {
         /* If this is a parallel file create, set up the file creation
          * property list. */
+        /* Start with null handles, so that the cleanup in
+         * nc4_close_netcdf4_file() does not try to free handles that
+         * were never set if the setup below fails. */
+        nc4_info->comm = MPI_COMM_NULL;
+        nc4_info->info = MPI_INFO_NULL;
         nc4_info->parallel = NC_TRUE;
         LOG((4, "opening parallel file with MPI/IO"));
         if (H5Pset_fapl_mpio(fapl_id, mpiinfo->comm, mpiinfo->info) < 0)
@@ -2718,7 +2723,14 @@ read_hdf5_obj(hid_t grpid, const char *name,
         BAIL(H5_ITER_ERROR);
 #endif
 
-    strncpy(oinfo.oname, name, NC_MAX_NAME);
+    /* The netCDF model limits names to NC_MAX_NAME characters, which is
+     * also all the room the nc_inq_* functions have in the caller's
+     * buffer. strncpy() leaves oinfo.oname unterminated for a longer
+     * HDF5 link name, and a truncated name would not match the file
+     * anyway, so stop here instead. */
+    if (strlen(name) > NC_MAX_NAME)
+        BAIL(H5_ITER_ERROR);
+    strcpy(oinfo.oname, name);
 
     /* Add object to list, for later */
     switch(oinfo.statbuf.type)

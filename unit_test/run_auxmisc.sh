@@ -16,6 +16,13 @@ TESTS="$TESTS version=2,netcdf=4.7.4-development,hdf5=1.10.4"
 TESTS="$TESTS version=2,netcdf=4.6.2-development,hdf5=1.10.1"
 TESTS="$TESTS version=1|netcdf=4.6.2-development|hdf5=1.8.1"
 
+# List of filter specs to parse; the last two are malformed
+FILTERTESTS=
+FILTERTESTS="$FILTERTESTS 307,0,9"
+FILTERTESTS="$FILTERTESTS 307"
+FILTERTESTS="$FILTERTESTS 307,"
+FILTERTESTS="$FILTERTESTS 307,,9"
+
 # Test provenance parsing
 testprov() {
 rm -f ${ISOPATH}/tmp_provparse.txt
@@ -26,4 +33,15 @@ done
 diff ${srcdir}/ref_provparse.txt ${ISOPATH}/tmp_provparse.txt
 }
 
+# Test filter spec parsing
+testfilter() {
+rm -f ${ISOPATH}/tmp_filterparse.txt
+for t in $FILTERTESTS ; do
+${execdir}/test_auxmisc -F ${t} >> ${ISOPATH}/tmp_filterparse.txt
+done
+# Verify
+diff ${srcdir}/ref_filterparse.txt ${ISOPATH}/tmp_filterparse.txt
+}
+
 testprov
+testfilter
