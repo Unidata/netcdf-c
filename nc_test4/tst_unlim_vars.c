@@ -283,5 +283,32 @@ main(int argc, char **argv)
         if (nc_close(ncid)) ERR;
     }
     SUMMARIZE_ERR;
+#ifndef TESTNCZARR
+    printf("*** Testing padding on a trailing unlimited axis...");
+    {
+        int ncid, dimids[2], timeid, varid, i;
+        int values[] = {0, 1, 2, 3}, fill = -17, data[10];
+        int expected[] = {0, 1, -17, -17, -17, 2, 3, -17, -17, -17};
+        size_t start[2] = {0, 0}, count[2] = {2, 2}, last = 4;
+
+        if (nc_create(FILE_NAME, NC_NETCDF4, &ncid)) ERR;
+        if (nc_def_dim(ncid, "band", 2, &dimids[0])) ERR;
+        if (nc_def_dim(ncid, "time", NC_UNLIMITED, &dimids[1])) ERR;
+        if (nc_def_var(ncid, "time", NC_INT, 1, &dimids[1], &timeid)) ERR;
+        if (nc_def_var(ncid, "data", NC_INT, 2, dimids, &varid)) ERR;
+        if (nc_def_var_fill(ncid, varid, 0, &fill)) ERR;
+        if (nc_enddef(ncid)) ERR;
+        if (nc_put_var1_int(ncid, timeid, &last, values)) ERR;
+        if (nc_put_vara_int(ncid, varid, start, count, values)) ERR;
+        if (nc_close(ncid)) ERR;
+        if (nc_open(FILE_NAME, NC_NOWRITE, &ncid)) ERR;
+        if (nc_inq_varid(ncid, "data", &varid)) ERR;
+        if (nc_get_var_int(ncid, varid, data)) ERR;
+        for (i = 0; i < 10; i++)
+            if (data[i] != expected[i]) ERR;
+        if (nc_close(ncid)) ERR;
+    }
+    SUMMARIZE_ERR;
+#endif
     FINAL_RESULTS;
 }
