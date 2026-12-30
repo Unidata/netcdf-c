@@ -1567,7 +1567,12 @@ define_vars(NC_FILE_INFO_T* file, NC_GRP_INFO_T* grp, NClist* varnames)
     /* Load each var in turn */
     for(i = 0; i < nclistlength(varnames); i++) {
 	const char* varname = (const char*)nclistget(varnames,i);
-        if((stat = define_var1(file,grp,varname))) goto done;
+	char norm_name[NC_MAX_NAME + 1];
+	/* Pure zarr names come from the store's keys; verify them the
+	   same way as group names (length, no "." or ".." etc.) */
+	if((stat = nc4_check_name(varname, norm_name)))
+	    {stat = NC_EBADNAME; goto done;}
+        if((stat = define_var1(file,grp,norm_name))) goto done;
 	varname = nclistget(varnames,i);
     }
 
@@ -1597,7 +1602,7 @@ define_subgrps(NC_FILE_INFO_T* file, NC_GRP_INFO_T* grp, NClist* subgrpnames)
     for(i = 0; i < nclistlength(subgrpnames); i++) {
 	NC_GRP_INFO_T* g = NULL;
 	const char* gname = nclistget(subgrpnames,i);
-	char norm_name[NC_MAX_NAME];
+	char norm_name[NC_MAX_NAME + 1];
 	/* Check and normalize the name. */
 	if((stat = nc4_check_name(gname, norm_name)))
 	    goto done;
@@ -1777,7 +1782,7 @@ locategroup(NC_FILE_INFO_T* file, size_t nsegs, NClist* segments, NC_GRP_INFO_T*
     grp = file->root_grp;
     for(i=0;i<nsegs;i++) {
 	const char* segment = nclistget(segments,i);
-	char norm_name[NC_MAX_NAME];
+	char norm_name[NC_MAX_NAME + 1];
 	found = 0;
 	if((stat = nc4_check_name(segment,norm_name))) goto done;
 	for(j=0;j<ncindexsize(grp->children);j++) {
