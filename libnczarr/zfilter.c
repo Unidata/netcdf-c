@@ -694,7 +694,7 @@ NCZ_applyfilterchain(const NC_FILE_INFO_T* file, NC_VAR_INFO_T* var, NClist* cha
 {
     size_t i;
     int stat = NC_NOERR;
-    void* lastbuffer = NULL; /* if not null, then last allocated buffer */
+    void* lastbuffer = indata; /* to reclaim if there is an error */
     
     ZTRACE(6,"|chain|=%u inlen=%u indata=%p encode=%d", (unsigned)nclistlength(chain), (unsigned)inlen, indata, encode);
 
@@ -775,10 +775,11 @@ fprintf(stderr,">>> current: alloc=%u used=%u buf=%p\n",(unsigned)current_alloc,
 	/* return results */
 	if(outlenp) {*outlenp = current_used;} /* or should it be current_alloc? */
 	if(outdatap) {*outdatap = current_buf;}
+	lastbuffer = NULL;
     }
 
 done:
-    if(lastbuffer != NULL && lastbuffer != indata) nullfree(lastbuffer); /* cleanup */
+    nullfree(lastbuffer); /* cleanup */
     return ZUNTRACEX(stat,"outlen=%u outdata=%p",(unsigned)*outlenp,*outdatap);
 }
 
