@@ -1,0 +1,14 @@
+netcdf test_float_atts {
+dimensions:
+	x = 3 ;
+variables:
+	float t(x) ;
+		float t:_FillValue = -9999.f ;
+		t:scale_factor = 0.01f ;
+		t:valid_range = -99.f, 330.25f ;
+		t:limits = 1.e+15f, 0.f, Infinityf ;
+		t:add_offset = 273.15 ;
+data:
+
+ t = 1.5, _, 3.5 ;
+}

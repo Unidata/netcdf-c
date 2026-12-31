@@ -10,6 +10,7 @@ test_enum_2 \
 test_enum_3 \
 test_enum_array \
 test_fill \
+test_float_atts \
 test_groups1 \
 test_misc1 \
 test_one_var \

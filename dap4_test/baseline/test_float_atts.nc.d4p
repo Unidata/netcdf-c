@@ -1,0 +1,36 @@
+<Dataset
+   name="test_float_atts.nc"
+   dapVersion="4.0"
+   dmrVersion="1.0"
+   xmlns="http://xml.opendap.org/ns/DAP/4.0#"
+   xmlns:dap="http://xml.opendap.org/ns/DAP/4.0#">
+  <Dimensions>
+    <Dimension name="x" size="3"/>
+  </Dimensions>
+  <Variables>
+    <Float32 name="t">
+      <Dim name="/x"/>
+      <Attribute name="_FillValue" type="Float32">
+        <Value value="-9999.0"/>
+      </Attribute>
+      <Attribute name="scale_factor" type="Float32">
+        <Value value="0.01"/>
+      </Attribute>
+      <Attribute name="valid_range" type="Float32">
+        <Value value="-99"/>
+        <Value value="330.25"/>
+      </Attribute>
+      <Attribute name="limits" type="Float32">
+        <Value value="1.0E15"/>
+        <Value value="0.0"/>
+        <Value value="Infinity"/>
+      </Attribute>
+      <Attribute name="add_offset" type="Float64">
+        <Value value="273.15"/>
+      </Attribute>
+    </Float32>
+  </Variables>
+  <Attribute name="_DAP4_Little_Endian" type="UInt8">
+    <Value value="1"/>
+  </Attribute>
+</Dataset>

@@ -14,7 +14,7 @@ variables:
 		obs:day = -99s ;
 		obs:elev = -99s ;
 		obs:count = -99 ;
-		obs:relhum = -99.00005f ;
+		obs:relhum = -99.f ;
 		obs:time = -99. ;
 data:
 
