@@ -115,8 +115,32 @@ EOF
   return 1;
 }
 
+test_bad_fill_value() {
+  echo "*** testing fill values that do not convert to the variable type"
+  name='bad_fill'
+  for f in 'dict:|S1:{"a": 1}' 'nested:<f8:[[1]]' 'string:<i4:"abc"' ; do
+    case=`echo "$f" | cut -d: -f1`
+    dtype=`echo "$f" | cut -d: -f2`
+    fill=`echo "$f" | cut -d: -f3-`
+    mkdir -p "${name}_${case}.zarr/v"
+    echo '{"zarr_format":2}' > "${name}_${case}.zarr/.zgroup"
+    echo "{\"chunks\": [4], \"compressor\": null, \"dtype\": \"${dtype}\", \"fill_value\": ${fill}, \"filters\": null, \"order\": \"C\", \"shape\": [4], \"zarr_format\": 2}" > "${name}_${case}.zarr/v/.zarray"
+    echo '{"_ARRAY_DIMENSIONS": ["x"]}' > "${name}_${case}.zarr/v/.zattrs"
+    set +e
+    "${NCDUMP}" "file://${name}_${case}.zarr#mode=zarr,file" > ncdump_${name}_${case}.txt 2>&1
+    ret=$?
+    set -e
+    if test $ret -ne 1 ; then
+      echo "*** FAIL: ${name}_${case} exited with $ret"
+      return 1
+    fi
+  done
+  return 0
+}
+
 # run tests
 test_bad_dtype
+test_bad_fill_value
 test_numpy_scalars
 testnoshape1
 if test "x$FEATURE_S3TESTS" = xyes && test "x$FEATURE_S3_INTERNAL" = xyes ; then
