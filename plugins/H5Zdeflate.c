@@ -18,7 +18,6 @@
 
 #include <stdlib.h>
 #include <string.h>
-#include <math.h>
 #include "netcdf_filter_build.h"
 #include <zlib.h>
 
@@ -54,7 +53,6 @@ H5PLget_plugin_info(void)
 }
 
 
-#define H5Z_DEFLATE_SIZE_ADJUST(s) (HDceil(((double)(s)) * (double)1.001F) + 12)
 
 
 /*-------------------------------------------------------------------------
@@ -165,9 +163,16 @@ H5Z__filter_deflate(unsigned flags, size_t cd_nelmts,
 	 */
 	const Bytef *z_src = (const Bytef*)(*buf);
 	Bytef	    *z_dst;		/*destination buffer		*/
-	uLongf	     z_dst_nbytes = (uLongf)H5Z_DEFLATE_SIZE_ADJUST(nbytes);
 	uLong	     z_src_nbytes = (uLong)nbytes;
+	uLongf	     z_dst_buf_size;
+	uLongf	     z_dst_nbytes;
         int          aggression;     /* Compression aggression setting */
+
+        if ((size_t)z_src_nbytes != nbytes)
+            HGOTO_ERROR(H5E_ARGS, H5E_BADVALUE, 0, "nbytes too large to cast to uLong for zlib compression")
+
+        z_dst_buf_size = (uLongf)compressBound(z_src_nbytes);
+        z_dst_nbytes   = z_dst_buf_size;
 
         /* Set the compression aggression level */
         H5_CHECKED_ASSIGN(aggression, int, cd_values[0], unsigned);
@@ -195,7 +200,7 @@ H5Z__filter_deflate(unsigned flags, size_t cd_nelmts,
             /* Set return values */
 	    *buf = outbuf;
 	    outbuf = NULL;
-	    *buf_size = nbytes;
+	    *buf_size = (size_t)z_dst_buf_size;
 	    ret_value = z_dst_nbytes;
 	} /* end else */
     } /* end else */
