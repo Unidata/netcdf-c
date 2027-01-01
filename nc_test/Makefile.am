@@ -30,7 +30,7 @@ tst_default_format
 
 # These are always built, but for parallel builds are run from a test
 # script, because they are parallel-enabled tests.
-check_PROGRAMS = t_nc tst_atts3 tst_nofill nc_test tst_small
+check_PROGRAMS = t_nc tst_atts3 tst_nofill nc_test tst_small tst_cdf5_attr_nelems
 
 # These tests are only run if pnetcdf is enabled.
 if USE_PNETCDF
@@ -102,7 +102,7 @@ endif
 if USE_PNETCDF
 TESTS += run_pnetcdf_tests.sh
 else
-TESTS += t_nc tst_atts3 tst_nofill nc_test tst_small
+TESTS += t_nc tst_atts3 tst_nofill nc_test tst_small tst_cdf5_attr_nelems
 endif
 
 endif # NETCDF_BUILD_UTILITIES
