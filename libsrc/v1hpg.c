@@ -1294,7 +1294,7 @@ NC_computeshapes(NC3_INFO* ncp)
 		{
 			status = NC_var_shape(*vpp, &ncp->dims);
 		        if(status != NC_NOERR)
-					return(status);
+				return(status);
 
 		  	if(IS_RECVAR(*vpp))
 			{
