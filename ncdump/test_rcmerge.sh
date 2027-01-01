@@ -120,6 +120,20 @@ mergecase3() {
     diff -b ${abs_srcdir}/ref_rcmerge3.txt tmp_rcmerge.txt
 }
 
+mergecase4() {
+    # Test that only leading and trailing blanks are removed
+    resetrc
+    echo "path=/a dir/b c/cacert.pem" >> $WD/.ncrc
+    printf '  \tpadded = \t two words \t \n' >> $WD/.ncrc
+    echo "override=first" >> $WD/.ncrc
+    echo "override =last" >> $WD/.ncrc
+    echo "[http://github.com/a/b]url=first" >> $WD/.ncrc
+    echo "[ http://github.com/a/b ] url = some value" >> $WD/.ncrc
+    echo "blank= " >> $WD/.ncrc
+    ${abs_execdir}/tst_rcmerge |LC_ALL=C sort > tmp_rcmerge.txt
+    diff -b ${abs_srcdir}/ref_rcmerge4.txt tmp_rcmerge.txt
+}
+
 rcapi1() {
     resetrc
     echo "[http://github.com/a/b/c]ncrc=ncrc1" >> $WD/.ncrc
@@ -135,6 +149,7 @@ resetrc
 mergecase1
 mergecase2
 mergecase3
+mergecase4
 # Test the .rc api
 rcapi1
 
