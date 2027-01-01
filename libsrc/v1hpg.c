@@ -100,7 +100,7 @@ fault_v1hs(v1hs *gsp, size_t extent)
 		gsp->extent = extent;
 
 	status = ncio_get(gsp->nciop,
-	 		gsp->offset, gsp->extent,
+		 	gsp->offset, gsp->extent,
 			gsp->flags, &gsp->base);
 	if(status)
 		return status;
@@ -1001,7 +1001,7 @@ v1h_put_NC_var(v1hs *psp, const NC_var *varp)
 			return status;
 	}
 	else {
-	  	status = check_v1hs(psp, ncx_len_int(varp->ndims));
+  	    status = check_v1hs(psp, ncx_len_int(varp->ndims));
         if(status != NC_NOERR)
 		return status;
 	    status = ncx_putn_int_int(&psp->pos,
@@ -1322,7 +1322,7 @@ NC_computeshapes(NC3_INFO* ncp)
 		ncp->begin_rec = first_rec->begin;
 		/*
 	 	 * for special case of exactly one record variable, pack value
-		 */
+	 	 */
 		if(ncp->recsize == first_rec->len)
 			ncp->recsize = *first_rec->dsizes * first_rec->xsz;
 	}
@@ -1439,7 +1439,7 @@ ncx_put_NC(const NC3_INFO* ncp, void **xpp, off_t offset, size_t extent)
             unsigned long long tmp = (unsigned long long) nrecs;
 	    status = ncx_put_uint64(&ps.pos, tmp);
         }
-        	else
+       	else
 	    status = ncx_put_size_t(&ps.pos, &nrecs);
 	if(status != NC_NOERR)
 		goto release;
@@ -1567,12 +1567,12 @@ nc_get_NC(NC3_INFO* ncp)
 
 	{
 	size_t nrecs = 0;
-        	if (gs.version == 5) {
+       	if (gs.version == 5) {
 		unsigned long long tmp = 0;
 		status = ncx_get_uint64((const void **)(&gs.pos), &tmp);
 		nrecs = (size_t)tmp;
-        	}
-        	else
+       	}
+       	else
 	    status = ncx_get_size_t((const void **)(&gs.pos), &nrecs);
     if(status != NC_NOERR)
 		goto unwind_get;
