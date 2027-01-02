@@ -523,10 +523,12 @@ ncz_dtype2nctype(const char* dtype, nc_type typehint, int purezarr, nc_type* nct
     case '|': endianness = NC_ENDIAN_NATIVE; break;
     default: p--; endianness = NC_ENDIAN_NATIVE; break;
     }
+    if(*p == '\0') goto zerr; /* no base type character */
     tchar = *p++; /* get the base type */
     /* Decode the type length */
     count = sscanf(p,"%d%n",&typelen,&n);
-    if(count == 0) goto zerr;
+    /* sscanf returns EOF, not 0, if p is empty, and then leaves n unset */
+    if(count != 1) goto zerr;
     p += n;
 
     /* Short circuit fixed length strings */
