@@ -171,7 +171,13 @@ nc4_set_var_hdf5_name(NC_GRP_INFO_T *grp, NC_VAR_INFO_T *var,
         LOG((3, "Moving dataset %s to %s", old_name, new_name));
         if (H5Lmove(grpid, old_name, grpid, new_name, H5P_DEFAULT,
                     H5P_DEFAULT) < 0)
-            BAIL(NC_EHDFERR);
+        {
+            /* Nothing was moved, for example because a group has this
+             * name. Keep the old HDF5 name for the next rename. */
+            free(var->alt_name);
+            var->alt_name = old_alt_name;
+            return NC_EHDFERR;
+        }
 
         /* Rename all the vars in this group with a varid greater than
          * this var. Varids are assigned based on dataset creation time,
