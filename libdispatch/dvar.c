@@ -898,9 +898,11 @@ nc_def_var_szip(int ncid, int varid, int options_mask, int pixels_per_block)
    classic mode, if the new name is longer than the old name, the netCDF
    dataset must be in define mode.
 
-   For netCDF-4/HDF5 files, renaming the variable changes the order of
-   the variables in the file. The renamed variable becomes the last
-   variable in the file.
+   For netCDF-4/HDF5 files, the variable keeps its ID and its data. If
+   it gets the name of its first dimension, it becomes the coordinate
+   variable of that dimension. If it gets the name of another dimension
+   of the same group, the name must be at least 15 characters shorter
+   than ::NC_MAX_NAME, because it is stored with a prefix.
 
    @param ncid NetCDF or group ID, from a previous call to nc_open(),
    nc_create(), nc_def_grp(), or associated inquiry functions such as
