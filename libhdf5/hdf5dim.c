@@ -220,6 +220,8 @@ HDF5_rename_dim(int ncid, int dimid, const char *name)
     NC_DIM_INFO_T *dim;
     NC_HDF5_DIM_INFO_T *hdf5_dim;
     NC_FILE_INFO_T *h5;
+    NC_VAR_INFO_T *var;
+    nc_bool_t is_coord;
     char norm_name[NC_MAX_NAME + 1];
     int retval;
 
@@ -257,6 +259,14 @@ HDF5_rename_dim(int ncid, int dimid, const char *name)
     if (ncindexlookup(grp->dim, norm_name))
         return NC_ENAMEINUSE;
 
+    /* Is there a var with the new name? If the dim is its first dim it
+     * becomes the coordinate var. If not, it must give up its HDF5 name,
+     * which the dim will need. */
+    var = (NC_VAR_INFO_T *)ncindexlookup(grp->vars, norm_name);
+    is_coord = var && var->ndims && var->dimids[0] == dim->hdr.id;
+    if (var)
+        if ((retval = nc4_set_var_hdf5_name(grp, var, norm_name, !is_coord)))
+            return retval;
     nc4_mark_renamed(h5);
 
     /* Check for renaming dimension w/o variable. */
@@ -291,28 +301,10 @@ HDF5_rename_dim(int ncid, int dimid, const char *name)
             return retval;
     }
 
-    /* Check if dimension should become a coordinate variable. */
-    if (!dim->coord_var)
-    {
-        NC_VAR_INFO_T *var;
-
-        /* Attempt to find a variable with the same name as the
-         * dimension in the current group. */
-        if ((retval = nc4_find_var(grp, dim->hdr.name, &var)))
+    /* Reform the coordinate variable. */
+    if (is_coord)
+        if ((retval = nc4_reform_coord_var(grp, var, dim)))
             return retval;
-
-        /* Check if we found a variable and the variable has the
-         * dimension in index 0. */
-        if (var && var->ndims && var->dim[0] == dim)
-        {
-            /* Sanity check */
-            assert(var->dimids[0] == dim->hdr.id);
-
-            /* Reform the coordinate variable. */
-            if ((retval = nc4_reform_coord_var(grp, var, dim)))
-                return retval;
-        }
-    }
 
     return NC_NOERR;
 }

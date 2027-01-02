@@ -132,6 +132,84 @@ give_var_secret_name(NC_VAR_INFO_T *var, const char *name)
 }
 
 /**
+ * @internal Give the dataset of a var the HDF5 name that goes with its
+ * (new) netCDF name. Does not change the netCDF name. If the var is not
+ * in the file yet, this only settles the name it will be created with.
+ *
+ * @param grp Pointer to group info.
+ * @param var Pointer to var info.
+ * @param name The netCDF name the var has or is about to get.
+ * @param secret True if the HDF5 name belongs to a dim of this name, so
+ * that the var must use a secret name.
+ *
+ * @returns ::NC_NOERR No error.
+ * @returns ::NC_EMAXNAME Name too long to fit secret prefix.
+ * @returns ::NC_ENOMEM Out of memory.
+ * @returns ::NC_EHDFERR HDF5 returned an error.
+ */
+int
+nc4_set_var_hdf5_name(NC_GRP_INFO_T *grp, NC_VAR_INFO_T *var,
+                      const char *name, nc_bool_t secret)
+{
+    hid_t grpid = ((NC_HDF5_GRP_INFO_T *)grp->format_grp_info)->hdf_grpid;
+    char *old_alt_name = var->alt_name;
+    const char *old_name = old_alt_name ? old_alt_name : var->hdr.name;
+    const char *new_name;
+    int retval = NC_NOERR;
+
+    var->alt_name = NULL;
+    if (secret && (retval = give_var_secret_name(var, name)))
+    {
+        var->alt_name = old_alt_name;
+        return retval;
+    }
+    new_name = var->alt_name ? var->alt_name : name;
+    nc4_mark_renamed(grp->nc4_info);
+
+    if (var->created && strcmp(old_name, new_name))
+    {
+        LOG((3, "Moving dataset %s to %s", old_name, new_name));
+        if (H5Lmove(grpid, old_name, grpid, new_name, H5P_DEFAULT,
+                    H5P_DEFAULT) < 0)
+            BAIL(NC_EHDFERR);
+
+        /* Rename all the vars in this group with a varid greater than
+         * this var. Varids are assigned based on dataset creation time,
+         * and we have just changed that for this var. We must do the
+         * same for all vars with a > varid, so that the creation order
+         * will continue to be correct. */
+        for (size_t v = (size_t)var->hdr.id + 1; v < ncindexsize(grp->vars); v++)
+        {
+            NC_VAR_INFO_T *my_var;
+            const char *my_name;
+            my_var = (NC_VAR_INFO_T *)ncindexith(grp->vars, v);
+            assert(my_var);
+
+            /* A var that is not in the file yet will come later anyway. */
+            if (!my_var->created)
+                continue;
+            my_name = my_var->alt_name ? my_var->alt_name : my_var->hdr.name;
+
+            LOG((3, "mandatory rename of %s to same name", my_name));
+
+            /* Rename to temp name. */
+            if (H5Lmove(grpid, my_name, grpid, NC_TEMP_NAME, H5P_DEFAULT,
+                        H5P_DEFAULT) < 0)
+                BAIL(NC_EHDFERR);
+
+            /* Rename to real name. */
+            if (H5Lmove(grpid, NC_TEMP_NAME, grpid, my_name, H5P_DEFAULT,
+                        H5P_DEFAULT) < 0)
+                BAIL(NC_EHDFERR);
+        }
+    }
+
+exit:
+    free(old_alt_name);
+    return retval;
+}
+
+/**
  * @internal This is called when a new netCDF-4 variable is defined
  * with nc_def_var().
  *
@@ -384,6 +462,7 @@ NC4_def_var(int ncid, const char *name, nc_type xtype, int ndims,
                 if (H5Dclose(hdf5_dim->hdf_dimscaleid) < 0)
                     BAIL(NC_EHDFERR);
                 hdf5_dim->hdf_dimscaleid = 0;
+                hdf5_dim->lost_scale = NC_TRUE;
 
                 /* Now delete the DIM_WITHOUT_VARIABLE dataset (it will be
                  * recreated later, if necessary). */
@@ -1162,8 +1241,8 @@ NC4_def_var_endian(int ncid, int varid, int endianness)
  * When a var is renamed, we must detect whether it has become a
  * coordinate var (by being renamed to the same name as a dim that is
  * also its first dimension), or whether it is no longer a coordinate
- * var. These cause flags to be set in NC_VAR_INFO_T which are used at
- * enddef time to make changes in the HDF5 file.
+ * var. The dataset of the var is changed at once. Dimscales which are
+ * missing after that are created and attached at enddef time.
  *
  * @param ncid File ID.
  * @param varid Variable ID
@@ -1182,12 +1261,11 @@ int
 NC4_rename_var(int ncid, int varid, const char *name)
 {
     NC_GRP_INFO_T *grp;
-    NC_HDF5_GRP_INFO_T *hdf5_grp;
     NC_FILE_INFO_T *h5;
     NC_VAR_INFO_T *var;
     NC_HDF5_VAR_INFO_T *hdf5_var;
-    NC_DIM_INFO_T *other_dim;
-    int use_secret_name = 0;
+    NC_DIM_INFO_T *dim;
+    nc_bool_t is_coord;
     int retval = NC_NOERR;
 
     if (!name)
@@ -1199,9 +1277,6 @@ NC4_rename_var(int ncid, int varid, const char *name)
     if ((retval = nc4_find_grp_h5(ncid, &grp, &h5)))
         return retval;
     assert(h5 && grp && grp->format_grp_info);
-
-    /* Get HDF5-specific group info. */
-    hdf5_grp = (NC_HDF5_GRP_INFO_T *)grp->format_grp_info;
 
     /* Is the new name too long? */
     if (strlen(name) > NC_MAX_NAME)
@@ -1232,85 +1307,26 @@ NC4_rename_var(int ncid, int varid, const char *name)
         (h5->cmode & NC_CLASSIC_MODEL))
         return NC_ENOTINDEFINE;
 
-    nc4_mark_renamed(h5);
-
-    /* Is there another dim with this name, for which this var will not
-     * be a coord var? If so, we have to create a dim without a
-     * variable for the old name. */
-    if ((other_dim = (NC_DIM_INFO_T *)ncindexlookup(grp->dim, name)) &&
-        (!var->ndims || strcmp(name, var->dim[0]->hdr.name)))
-    {
-        /* Create a dim without var dataset for old dim. */
-        if ((retval = nc4_create_dim_wo_var(other_dim)))
-            return retval;
-
-        /* Give this var a secret HDF5 name so it can co-exist in file
-         * with dim wp var dataset. Base the secret name on the new var
-         * name. */
-        if ((retval = give_var_secret_name(var, name)))
-            return retval;
-        use_secret_name++;
-    }
-
     hdf5_var = (NC_HDF5_VAR_INFO_T*)var->format_var_info;
     assert(hdf5_var != NULL);
 
+    /* Is there a dim with the new name in this group? Then the var
+     * becomes its coordinate var, if it is the var's first dim. */
+    dim = (NC_DIM_INFO_T *)ncindexlookup(grp->dim, name);
+    is_coord = dim && var->ndims && var->dimids[0] == dim->hdr.id;
+
+    /* The dim of a coordinate var has no dimscale-only dataset. */
+    if (is_coord && ((NC_HDF5_DIM_INFO_T *)dim->format_dim_info)->hdf_dimscaleid)
+    {
+        nc4_mark_renamed(h5);
+        if ((retval = delete_dimscale_dataset(grp, dim->hdr.id, dim)))
+            return retval;
+    }
+
     /* Change the HDF5 file, if this var has already been created
        there. */
-    if (var->created)
-    {
-        char *hdf5_name; /* Dataset will be renamed to this. */
-        hdf5_name = use_secret_name ? var->alt_name: (char *)name;
-
-        /* Do we need to read var metadata? */
-        if (!var->meta_read)
-            if ((retval = nc4_get_var_meta(var)))
-                return retval;
-
-        if (var->ndims)
-        {
-            NC_HDF5_DIM_INFO_T *hdf5_d0;
-            hdf5_d0 = (NC_HDF5_DIM_INFO_T *)var->dim[0]->format_dim_info;
-
-            /* Is there an existing dimscale-only dataset of this name? If
-             * so, it must be deleted. */
-            if (hdf5_d0->hdf_dimscaleid)
-            {
-                if ((retval = delete_dimscale_dataset(grp, var->dim[0]->hdr.id,
-                                                      var->dim[0])))
-                    return retval;
-            }
-        }
-
-        LOG((3, "Moving dataset %s to %s", var->hdr.name, name));
-        if (H5Lmove(hdf5_grp->hdf_grpid, var->hdr.name, hdf5_grp->hdf_grpid,
-                    hdf5_name, H5P_DEFAULT, H5P_DEFAULT) < 0)
-            return NC_EHDFERR;
-
-        /* Rename all the vars in this file with a varid greater than
-         * this var. Varids are assigned based on dataset creation time,
-         * and we have just changed that for this var. We must do the
-         * same for all vars with a > varid, so that the creation order
-         * will continue to be correct. */
-        for (size_t v = (size_t)var->hdr.id + 1; v < ncindexsize(grp->vars); v++)
-        {
-            NC_VAR_INFO_T *my_var;
-            my_var = (NC_VAR_INFO_T *)ncindexith(grp->vars, v);
-            assert(my_var);
-
-            LOG((3, "mandatory rename of %s to same name", my_var->hdr.name));
-
-            /* Rename to temp name. */
-            if (H5Lmove(hdf5_grp->hdf_grpid, my_var->hdr.name, hdf5_grp->hdf_grpid,
-                        NC_TEMP_NAME, H5P_DEFAULT, H5P_DEFAULT) < 0)
-                return NC_EHDFERR;
-
-            /* Rename to real name. */
-            if (H5Lmove(hdf5_grp->hdf_grpid, NC_TEMP_NAME, hdf5_grp->hdf_grpid,
-                        my_var->hdr.name, H5P_DEFAULT, H5P_DEFAULT) < 0)
-                return NC_EHDFERR;
-        }
-    }
+    if ((retval = nc4_set_var_hdf5_name(grp, var, name, dim && !is_coord)))
+        return retval;
 
     /* Now change the name in our metadata. */
     free(var->hdr.name);
@@ -1331,31 +1347,10 @@ NC4_rename_var(int ncid, int varid, const char *name)
             return retval;
     }
 
-    /* Check if this should become a coordinate variable. */
-    if (!hdf5_var->dimscale)
-    {
-        /* Only variables with >0 dimensions can become coordinate
-         * variables. */
-        if (var->ndims)
-        {
-            NC_GRP_INFO_T *dim_grp;
-            NC_DIM_INFO_T *dim;
-
-            /* Check to see if this is became a coordinate variable.  If
-             * so, it will have the same name as dimension index 0. If it
-             * is a coordinate var, is it a coordinate var in the same
-             * group as the dim? */
-            if ((retval = nc4_find_dim(grp, var->dimids[0], &dim, &dim_grp)))
-                return retval;
-            if (!strcmp(dim->hdr.name, name) && dim_grp == grp)
-            {
-                /* Reform the coordinate variable. */
-                if ((retval = nc4_reform_coord_var(grp, var, dim)))
-                    return retval;
-                var->became_coord_var = NC_TRUE;
-            }
-        }
-    }
+    /* Reform the coordinate variable. */
+    if (is_coord)
+        if ((retval = nc4_reform_coord_var(grp, var, dim)))
+            return retval;
 
     return retval;
 }

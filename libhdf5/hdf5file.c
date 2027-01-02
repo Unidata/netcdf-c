@@ -88,7 +88,7 @@ detect_preserve_dimids(NC_GRP_INFO_T *grp, nc_bool_t *bad_coord_orderp)
             /* Did the user define a dimension, end define mode, reenter define
              * mode, and then define a coordinate variable for that dimension?
              * If so, dimensions will be out of order. */
-            if (var->is_new_var || var->became_coord_var)
+            if (var->is_new_var)
             {
                 LOG((5, "%s: coord var defined after enddef/redef", __func__));
                 *bad_coord_orderp = NC_TRUE;
@@ -176,6 +176,9 @@ sync_netcdf4_file(NC_FILE_INFO_T *h5)
     hdf5_info = (NC_HDF5_FILE_INFO_T *)h5->format_file_info;
     if (H5Fflush(hdf5_info->hdfid, H5F_SCOPE_GLOBAL) < 0)
         return NC_EHDFERR;
+
+    /* Any rename is now complete in the file. */
+    hdf5_info->rename_pending = NC_FALSE;
 
     return NC_NOERR;
 }
@@ -291,6 +294,7 @@ int
 nc4_close_hdf5_file(NC_FILE_INFO_T *h5, int abort,  NC_memio *memio)
 {
     int retval;
+    int rename_retval = NC_NOERR;
 
     assert(h5 && h5->root_grp && h5->format_file_info);
     LOG((3, "%s: h5->path %s abort %d", __func__, h5->controller->path, abort));
@@ -305,6 +309,13 @@ nc4_close_hdf5_file(NC_FILE_INFO_T *h5, int abort,  NC_memio *memio)
         if ((retval = sync_netcdf4_file(h5)))
             return retval;
 
+    /* A rename can't be taken back: datasets were moved in the file, and
+     * dimscales may be missing. Write those, but no other definition. If
+     * that fails, still close the file, then return the error. */
+    if (!h5->no_write && abort &&
+        ((NC_HDF5_FILE_INFO_T *)h5->format_file_info)->rename_pending)
+        rename_retval = nc4_rec_finish_renames(h5->root_grp);
+
     /* Close all open HDF5 objects within the file. */
     if ((retval = nc4_rec_grp_HDF5_del(h5->root_grp)))
         return retval;
@@ -314,7 +325,7 @@ nc4_close_hdf5_file(NC_FILE_INFO_T *h5, int abort,  NC_memio *memio)
     if ((retval = nc4_close_netcdf4_file(h5, abort, memio)))
         return retval;
 
-    return NC_NOERR;
+    return rename_retval;
 }
 
 /**

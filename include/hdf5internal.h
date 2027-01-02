@@ -66,6 +66,7 @@ typedef struct NC_HDF5_FILE_INFO {
    hid_t hdfid;
    unsigned transientid; /* counter for transient ids */
    nc_bool_t write_dimids; /* A dim or var was renamed since the file was opened: write all dimids. */
+   nc_bool_t rename_pending; /* A dim or var was renamed since the last sync: the file may be incomplete. */
    NCURI* uri; /* Parse of the incoming path, if url */
 #if defined(NETCDF_ENABLE_BYTERANGE)
    int byterange;
@@ -79,6 +80,7 @@ typedef struct NC_HDF5_FILE_INFO {
 typedef struct NC_HDF5_DIM_INFO
 {
     hid_t hdf_dimscaleid;        /* Non-zero if a DIM_WITHOUT_VARIABLE dataset is in use (no coord var). */
+    nc_bool_t lost_scale;        /* True if the dim is in the file, but its dimscale dataset was taken away. */
     HDF5_OBJID_T hdf5_objid;
 } NC_HDF5_DIM_INFO_T;
 
@@ -132,6 +134,7 @@ int delete_dimscale_dataset(NC_GRP_INFO_T *grp, int dimid, NC_DIM_INFO_T *dim);
 /* Write metadata. */
 int nc4_rec_write_metadata(NC_GRP_INFO_T *grp, nc_bool_t bad_coord_order);
 int nc4_rec_write_groups_types(NC_GRP_INFO_T *grp);
+int nc4_rec_finish_renames(NC_GRP_INFO_T *grp);
 
 /* Adjust the cache. */
 int nc4_adjust_var_cache(NC_GRP_INFO_T *grp, NC_VAR_INFO_T * var);
@@ -165,9 +168,16 @@ extern void NC4_image_finalize(void*);
 /* Create HDF5 dataset for dim without a coord var. */
 extern int nc4_create_dim_wo_var(NC_DIM_INFO_T *dim);
 
-/* Give a var a secret HDF5 name, for use when there is a dim of this
- * name, but the var is not a coord var of that dim. */
-extern int nc4_give_var_secret_name(NC_VAR_INFO_T *var);
+/* Give the dataset of a var the HDF5 name that goes with its (new)
+ * netCDF name: that name, or a secret one if it belongs to a dim. */
+extern int nc4_set_var_hdf5_name(NC_GRP_INFO_T *grp, NC_VAR_INFO_T *var,
+                                 const char *name, nc_bool_t secret);
+
+/* Remove the attributes that make a dataset a dimension scale. */
+extern int remove_coord_atts(hid_t hdf_datasetid);
+
+/* Write the hidden attribute that holds the dimids of a var. */
+extern int write_coord_dimids(NC_VAR_INFO_T *var);
 
 /* Find file, group, var, and att info, doing lazy reads if needed. */
 int nc4_hdf5_find_grp_var_att(int ncid, int varid, const char *name, int attnum,
