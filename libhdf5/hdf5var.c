@@ -1266,6 +1266,7 @@ NC4_rename_var(int ncid, int varid, const char *name)
     NC_HDF5_VAR_INFO_T *hdf5_var;
     NC_DIM_INFO_T *dim;
     nc_bool_t is_coord;
+    char norm_name[NC_MAX_NAME + 1];
     int retval = NC_NOERR;
 
     if (!name)
@@ -1286,9 +1287,8 @@ NC4_rename_var(int ncid, int varid, const char *name)
     if (h5->no_write)
         return NC_EPERM;
 
-    /* Check name validity, if strict nc3 rules are in effect for this
-     * file. */
-    if ((retval = NC_check_name(name)))
+    /* Make sure this is a valid netcdf name, and normalize it. */
+    if ((retval = nc4_check_name(name, norm_name)))
         return retval;
 
     /* Get the variable wrt varid */
@@ -1298,12 +1298,12 @@ NC4_rename_var(int ncid, int varid, const char *name)
     /* Check if new name is in use; note that renaming to same name is
        still an error according to the nc_test/test_write.c
        code. Why?*/
-    if (ncindexlookup(grp->vars, name))
+    if (ncindexlookup(grp->vars, norm_name))
         return NC_ENAMEINUSE;
 
     /* If we're not in define mode, new name must be of equal or
        less size, if strict nc3 rules are in effect for this . */
-    if (!(h5->flags & NC_INDEF) && strlen(name) > strlen(var->hdr.name) &&
+    if (!(h5->flags & NC_INDEF) && strlen(norm_name) > strlen(var->hdr.name) &&
         (h5->cmode & NC_CLASSIC_MODEL))
         return NC_ENOTINDEFINE;
 
@@ -1312,7 +1312,7 @@ NC4_rename_var(int ncid, int varid, const char *name)
 
     /* Is there a dim with the new name in this group? Then the var
      * becomes its coordinate var, if it is the var's first dim. */
-    dim = (NC_DIM_INFO_T *)ncindexlookup(grp->dim, name);
+    dim = (NC_DIM_INFO_T *)ncindexlookup(grp->dim, norm_name);
     is_coord = dim && var->ndims && var->dimids[0] == dim->hdr.id;
 
     /* The dim of a coordinate var has no dimscale-only dataset. */
@@ -1325,12 +1325,12 @@ NC4_rename_var(int ncid, int varid, const char *name)
 
     /* Change the HDF5 file, if this var has already been created
        there. */
-    if ((retval = nc4_set_var_hdf5_name(grp, var, name, dim && !is_coord)))
+    if ((retval = nc4_set_var_hdf5_name(grp, var, norm_name, dim && !is_coord)))
         return retval;
 
     /* Now change the name in our metadata. */
     free(var->hdr.name);
-    if (!(var->hdr.name = strdup(name)))
+    if (!(var->hdr.name = strdup(norm_name)))
         return NC_ENOMEM;
     LOG((3, "var is now %s", var->hdr.name));
 
