@@ -247,6 +247,10 @@ HDF5_rename_dim(int ncid, int dimid, const char *name)
     if ((retval = nc4_find_dim(grp, dimid, &dim, NULL)))
         return retval;
     assert(dim && dim->format_dim_info);
+
+    /* The dim may be in a parent of the group of this ncid. From here on
+     * only the group of the dim matters. */
+    grp = dim->container;
     hdf5_dim = (NC_HDF5_DIM_INFO_T *)dim->format_dim_info;
 
     /* Check if new name is in use. */
@@ -297,7 +301,7 @@ HDF5_rename_dim(int ncid, int dimid, const char *name)
 
         /* Check if we found a variable and the variable has the
          * dimension in index 0. */
-        if (var && var->dim[0] == dim)
+        if (var && var->ndims && var->dim[0] == dim)
         {
             /* Sanity check */
             assert(var->dimids[0] == dim->hdr.id);

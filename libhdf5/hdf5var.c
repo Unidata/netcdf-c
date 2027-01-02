@@ -1236,7 +1236,7 @@ NC4_rename_var(int ncid, int varid, const char *name)
      * be a coord var? If so, we have to create a dim without a
      * variable for the old name. */
     if ((other_dim = (NC_DIM_INFO_T *)ncindexlookup(grp->dim, name)) &&
-        strcmp(name, var->dim[0]->hdr.name))
+        (!var->ndims || strcmp(name, var->dim[0]->hdr.name)))
     {
         /* Create a dim without var dataset for old dim. */
         if ((retval = nc4_create_dim_wo_var(other_dim)))
