@@ -173,6 +173,11 @@ rec_detach_scales(NC_GRP_INFO_T *grp, int dimid, hid_t dimscaleid)
                      __func__, var->dimids[d], var->hdr.name));
                 if (var->created)
                 {
+                    /* When a file is opened, it is not read which scales
+                     * are attached. Find out before one is taken away. */
+                    if (!var->meta_read)
+                        if ((retval = nc4_get_var_meta(var)))
+                            return retval;
                     if (hdf5_var->dimscale_attached && hdf5_var->dimscale_attached[d])
                     {
                         if (H5DSdetach_scale(hdf5_var->hdf_datasetid,
