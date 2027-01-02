@@ -1233,6 +1233,12 @@ nc_sync(int ncid)
     netCDF dataset is restored to its state before definition mode was
     entered and the dataset is closed.
 
+    \note In netCDF-4/HDF5 files nc_rename_dim(), nc_rename_var(),
+    nc_rename_grp() and nc_del_att() change the file at once, and
+    nc_abort() does not undo them. An attribute that was renamed with
+    nc_rename_att() since nc_redef() is lost. All other definitions made
+    since nc_redef() are dropped.
+
     \param ncid NetCDF ID, from a previous call to nc_open() or
     nc_create().
 

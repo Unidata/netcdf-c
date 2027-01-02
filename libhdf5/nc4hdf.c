@@ -123,12 +123,59 @@ rec_reattach_scales(NC_GRP_INFO_T *grp, int dimid, hid_t dimscaleid)
 }
 
 /**
- * @internal This function is needed to handle one special case: what
- * if the user defines a dim, writes metadata, then goes back into
- * define mode and adds a coordinate var for the already existing
- * dim. In that case, I need to recreate the dim's dimension scale
- * dataset, and then I need to go to every var in the file which uses
- * that dimension, and attach the new dimension scale.
+ * @internal Detach the dimension scale of a dim from a var, on each
+ * axis that has this dim.
+ *
+ * @param var Pointer to var info struct.
+ * @param dimid Dimension ID.
+ * @param dimscaleid HDF5 dimension scale ID.
+ * @param detached Pointer that gets true if a scale was detached.
+ *
+ * @returns NC_NOERR No error.
+ * @returns NC_EDIMSCALE HDF5 returned an error when trying to detach a dimension scale.
+ */
+static int
+detach_var_scale(NC_VAR_INFO_T *var, int dimid, hid_t dimscaleid,
+                 nc_bool_t *detached)
+{
+    NC_HDF5_VAR_INFO_T *hdf5_var;
+    int retval;
+
+    assert(var && var->format_var_info && detached);
+    hdf5_var = (NC_HDF5_VAR_INFO_T *)var->format_var_info;
+    *detached = NC_FALSE;
+
+    for (unsigned int d = 0; d < var->ndims; d++)
+    {
+        if (var->dimids[d] == dimid && !hdf5_var->dimscale)
+        {
+            LOG((2, "%s: detaching scale for dimid %d to var %s",
+                 __func__, var->dimids[d], var->hdr.name));
+            if (var->created)
+            {
+                /* When a file is opened, it is not read which scales
+                 * are attached. Find out before one is taken away. */
+                if (!var->meta_read)
+                    if ((retval = nc4_get_var_meta(var)))
+                        return retval;
+                if (hdf5_var->dimscale_attached && hdf5_var->dimscale_attached[d])
+                {
+                    if (H5DSdetach_scale(hdf5_var->hdf_datasetid,
+                                         dimscaleid, d) < 0)
+                        return NC_EDIMSCALE;
+                    hdf5_var->dimscale_attached[d] = NC_FALSE;
+                    *detached = NC_TRUE;
+                }
+            }
+        }
+    }
+    return NC_NOERR;
+}
+
+/**
+ * @internal Detach the dimension scale of a dim from every var that
+ * uses the dim, in a group and its child groups. This is needed before
+ * the scale is deleted, or is no longer a scale.
  *
  * @param grp Pointer to group info struct.
  * @param dimid Dimension ID.
@@ -141,49 +188,32 @@ rec_reattach_scales(NC_GRP_INFO_T *grp, int dimid, hid_t dimscaleid)
 int
 rec_detach_scales(NC_GRP_INFO_T *grp, int dimid, hid_t dimscaleid)
 {
-    NC_VAR_INFO_T *var;
-    NC_GRP_INFO_T *child_grp;
-    size_t i;
+    nc_bool_t detached = NC_FALSE;
+    size_t first;
     int retval;
 
     assert(grp && grp->hdr.name && dimid >= 0 && dimscaleid >= 0);
     LOG((3, "%s: grp->hdr.name %s", __func__, grp->hdr.name));
 
     /* If there are any child groups, detach dimscale there, if needed. */
-    for(i=0;i<ncindexsize(grp->children);i++) {
-        child_grp = (NC_GRP_INFO_T*)ncindexith(grp->children,i);
-        if(child_grp == NULL) continue;
-        if ((retval = rec_detach_scales(child_grp, dimid, dimscaleid)))
+    for (size_t i = 0; i < ncindexsize(grp->children); i++)
+        if ((retval = rec_detach_scales((NC_GRP_INFO_T *)ncindexith(grp->children, i),
+                                        dimid, dimscaleid)))
             return retval;
-    }
 
-    /* Find any vars that use this dimension id. */
-    for (i = 0; i < ncindexsize(grp->vars); i++)
-    {
-        NC_HDF5_VAR_INFO_T *hdf5_var;
-        var = (NC_VAR_INFO_T*)ncindexith(grp->vars, i);
-        assert(var && var->format_var_info);
-        hdf5_var = (NC_HDF5_VAR_INFO_T *)var->format_var_info;
-
-        for (unsigned int d = 0; d < var->ndims; d++)
-        {
-            if (var->dimids[d] == dimid && !hdf5_var->dimscale)
-            {
-                LOG((2, "%s: detaching scale for dimid %d to var %s",
-                     __func__, var->dimids[d], var->hdr.name));
-                if (var->created)
-                {
-                    if (hdf5_var->dimscale_attached && hdf5_var->dimscale_attached[d])
-                    {
-                        if (H5DSdetach_scale(hdf5_var->hdf_datasetid,
-                                             dimscaleid, d) < 0)
-                            return NC_EDIMSCALE;
-                        hdf5_var->dimscale_attached[d] = NC_FALSE;
-                    }
-                }
-            }
-        }
-    }
+    /* Find any vars that use this dimension id. Take the first one, then
+     * the others from the last to the second. The order does not change
+     * the result, but the time: HDF5 searches the list of the vars of
+     * the scale from the start, and fills a gap with the last entry. So
+     * in this order the next var is always found at once. */
+    for (first = 0; first < ncindexsize(grp->vars) && !detached; first++)
+        if ((retval = detach_var_scale((NC_VAR_INFO_T *)ncindexith(grp->vars, first),
+                                       dimid, dimscaleid, &detached)))
+            return retval;
+    for (size_t i = ncindexsize(grp->vars); i > first; i--)
+        if ((retval = detach_var_scale((NC_VAR_INFO_T *)ncindexith(grp->vars, i - 1),
+                                       dimid, dimscaleid, &detached)))
+            return retval;
     return NC_NOERR;
 }
 
@@ -635,7 +665,7 @@ write_attlist(NCindex *attlist, int varid, NC_GRP_INFO_T *grp)
  * @returns NC_EHDFERR HDF5 returned an error.
  * @author Ed Hartnett
  */
-static int
+int
 write_coord_dimids(NC_VAR_INFO_T *var)
 {
     NC_HDF5_VAR_INFO_T *hdf5_var;
@@ -1435,8 +1465,8 @@ attach_dimscales(NC_GRP_INFO_T *grp)
         hdf5_var = (NC_HDF5_VAR_INFO_T *)var->format_var_info;
 
         /* Scales themselves do not attach. But I really wish they
-         * would. */
-        if (hdf5_var->dimscale)
+         * would. In nc_abort() a var may not be in the file. */
+        if (hdf5_var->dimscale || !var->created)
             continue;
 
         /* Find the scale for each dimension, if any, and attach it. */
@@ -1526,7 +1556,7 @@ var_exists(hid_t grpid, char *name, nc_bool_t *exists)
  * @return ::NC_EHDFERR HDF5 error.
  * @author Ed Hartnett
  */
-static int
+int
 remove_coord_atts(hid_t hdf_datasetid)
 {
     htri_t attr_exists;
@@ -1605,28 +1635,6 @@ write_var(NC_VAR_INFO_T *var, NC_GRP_INFO_T *grp, nc_bool_t write_dimid)
         flag_atts_dirty(var->att);
     }
 
-    /* Is this a coordinate var that has already been created in
-     * the HDF5 file as a dimscale dataset? Check for dims with the
-     * same name in this group. If there is one, check to see if
-     * this object exists in the HDF group. */
-    if (var->became_coord_var)
-    {
-        if ((NC_DIM_INFO_T *)ncindexlookup(grp->dim, var->hdr.name))
-        {
-            nc_bool_t exists;
-
-            if ((retval = var_exists(hdf5_grp->hdf_grpid, var->hdr.name, &exists)))
-                return retval;
-            if (exists)
-            {
-                /* Indicate that the variable already exists, and should
-                 * be replaced. */
-                replace_existing_var = NC_TRUE;
-                flag_atts_dirty(var->att);
-            }
-        }
-    }
-
     /* Check dims if the variable will be replaced, so that the
      * dimensions will be de-attached and re-attached correctly. */
     if (replace_existing_var)
@@ -1658,40 +1666,6 @@ write_var(NC_VAR_INFO_T *var, NC_GRP_INFO_T *grp, nc_bool_t write_dimid)
                 if ((retval = rec_detach_scales(grp->nc4_info->root_grp,
                                                 var->dimids[0], dsid)))
                     return retval;
-            }
-        }
-    }
-
-    /* If this is not a dimension scale, remove any attached scales,
-     * and delete dimscale attributes from the var. */
-    if (var->was_coord_var && hdf5_var->dimscale_attached)
-    {
-        /* If the variable already exists in the file, Remove any dimension scale
-         * attributes from it, if they exist. */
-        if (var->created)
-            if ((retval = remove_coord_atts(hdf5_var->hdf_datasetid)))
-                return retval;
-
-        /* If this is a regular var, detach all its dim scales. */
-        for (unsigned int d = 0; d < var->ndims; d++)
-        {
-            if (hdf5_var->dimscale_attached[d])
-            {
-                hid_t dsid;  /* Dataset ID for dimension */
-                assert(var->dim[d] && var->dim[d]->hdr.id == var->dimids[d] &&
-                       var->dim[d]->format_dim_info);
-
-                /* Find dataset ID for dimension */
-                if (var->dim[d]->coord_var)
-                    dsid = ((NC_HDF5_VAR_INFO_T *)var->dim[d]->coord_var->format_var_info)->hdf_datasetid;
-                else
-                    dsid = ((NC_HDF5_DIM_INFO_T *)var->dim[d]->format_dim_info)->hdf_dimscaleid;
-                assert(dsid > 0);
-
-                /* Detach this dim scale. */
-                if (H5DSdetach_scale(hdf5_var->hdf_datasetid, dsid, d) < 0)
-                    return NC_EHDFERR;
-                hdf5_var->dimscale_attached[d] = NC_FALSE;
             }
         }
     }
@@ -1742,10 +1716,6 @@ write_var(NC_VAR_INFO_T *var, NC_GRP_INFO_T *grp, nc_bool_t write_dimid)
                 memset(hdf5_var->dimscale_attached, 0, sizeof(nc_bool_t) * var->ndims);
         }
     }
-
-    /* Clear coord. var state transition flags */
-    var->was_coord_var = NC_FALSE;
-    var->became_coord_var = NC_FALSE;
 
     /* Now check the attributes for this var. */
     if (var->attr_dirty)
@@ -2014,6 +1984,63 @@ nc4_rec_write_metadata(NC_GRP_INFO_T *grp, nc_bool_t bad_coord_order)
         if ((retval = nc4_rec_write_metadata(child_grp, bad_coord_order)))
             return retval;
     }
+    return NC_NOERR;
+}
+
+/**
+ * @internal Recursively write what renames need to leave a complete
+ * file: a dataset for each dim that lost it, the dimids, and the
+ * dimscales of the vars. This is for nc_abort(): dims, vars, groups and
+ * attributes which are not in the file yet are not written.
+ *
+ * @param grp Pointer to group info struct.
+ *
+ * @returns NC_NOERR No error.
+ * @returns NC_EHDFERR HDF5 returned an error.
+ */
+int
+nc4_rec_finish_renames(NC_GRP_INFO_T *grp)
+{
+    int retval;
+
+    /* A new group has nothing in the file. */
+    if (!((NC_HDF5_GRP_INFO_T *)grp->format_grp_info)->hdf_grpid)
+        return NC_NOERR;
+
+    for (size_t i = 0; i < ncindexsize(grp->dim); i++)
+    {
+        NC_DIM_INFO_T *dim = (NC_DIM_INFO_T *)ncindexith(grp->dim, i);
+        NC_HDF5_DIM_INFO_T *hdf5_dim = (NC_HDF5_DIM_INFO_T *)dim->format_dim_info;
+
+        /* A new coord var will not be written. */
+        if (dim->coord_var && !dim->coord_var->created)
+            dim->coord_var = NULL;
+
+        if (!dim->coord_var && !hdf5_dim->hdf_dimscaleid && hdf5_dim->lost_scale)
+            if ((retval = nc4_create_dim_wo_var(dim)))
+                return retval;
+        if (hdf5_dim->hdf_dimscaleid)
+            if ((retval = write_netcdf4_dimid(hdf5_dim->hdf_dimscaleid, dim->hdr.id)))
+                return retval;
+    }
+
+    for (size_t i = 0; i < ncindexsize(grp->vars); i++)
+    {
+        NC_VAR_INFO_T *var = (NC_VAR_INFO_T *)ncindexith(grp->vars, i);
+        NC_HDF5_VAR_INFO_T *hdf5_var = (NC_HDF5_VAR_INFO_T *)var->format_var_info;
+
+        if (var->created && hdf5_var->dimscale && var->ndims)
+            if ((retval = write_netcdf4_dimid(hdf5_var->hdf_datasetid, var->dimids[0])))
+                return retval;
+    }
+
+    if (!grp->nc4_info->no_dimscale_attach)
+        if ((retval = attach_dimscales(grp)))
+            return retval;
+
+    for (size_t i = 0; i < ncindexsize(grp->children); i++)
+        if ((retval = nc4_rec_finish_renames((NC_GRP_INFO_T *)ncindexith(grp->children, i))))
+            return retval;
     return NC_NOERR;
 }
 

@@ -220,6 +220,8 @@ HDF5_rename_dim(int ncid, int dimid, const char *name)
     NC_DIM_INFO_T *dim;
     NC_HDF5_DIM_INFO_T *hdf5_dim;
     NC_FILE_INFO_T *h5;
+    NC_VAR_INFO_T *var;
+    nc_bool_t is_coord;
     char norm_name[NC_MAX_NAME + 1];
     int retval;
 
@@ -247,11 +249,25 @@ HDF5_rename_dim(int ncid, int dimid, const char *name)
     if ((retval = nc4_find_dim(grp, dimid, &dim, NULL)))
         return retval;
     assert(dim && dim->format_dim_info);
+
+    /* The dim may be in a parent of the group of this ncid. From here on
+     * only the group of the dim matters. */
+    grp = dim->container;
     hdf5_dim = (NC_HDF5_DIM_INFO_T *)dim->format_dim_info;
 
     /* Check if new name is in use. */
     if (ncindexlookup(grp->dim, norm_name))
         return NC_ENAMEINUSE;
+
+    /* Is there a var with the new name? If the dim is its first dim it
+     * becomes the coordinate var. If not, it must give up its HDF5 name,
+     * which the dim will need. */
+    var = (NC_VAR_INFO_T *)ncindexlookup(grp->vars, norm_name);
+    is_coord = var && var->ndims && var->dimids[0] == dim->hdr.id;
+    if (var)
+        if ((retval = nc4_set_var_hdf5_name(grp, var, norm_name, !is_coord)))
+            return retval;
+    nc4_mark_renamed(h5);
 
     /* Check for renaming dimension w/o variable. */
     if (hdf5_dim->hdf_dimscaleid)
@@ -259,9 +275,23 @@ HDF5_rename_dim(int ncid, int dimid, const char *name)
         assert(!dim->coord_var);
         LOG((3, "dim %s is a dim without variable", dim->hdr.name));
 
-        /* Delete the dimscale-only dataset. */
-        if ((retval = delete_dimscale_dataset(grp, dimid, dim)))
-            return retval;
+        if (is_coord)
+        {
+            /* The var will be the dimscale. Delete the dimscale-only
+             * dataset. */
+            if ((retval = delete_dimscale_dataset(grp, dimid, dim)))
+                return retval;
+        }
+        else
+        {
+            hid_t grpid = ((NC_HDF5_GRP_INFO_T *)grp->format_grp_info)->hdf_grpid;
+
+            /* Move the dimscale-only dataset. It stays attached to the
+             * vars which use the dim. */
+            if (H5Lmove(grpid, dim->hdr.name, grpid, norm_name, H5P_DEFAULT,
+                        H5P_DEFAULT) < 0)
+                return NC_EHDFERR;
+        }
     }
 
     /* Give the dimension its new name in metadata. UTF8 normalization
@@ -285,28 +315,10 @@ HDF5_rename_dim(int ncid, int dimid, const char *name)
             return retval;
     }
 
-    /* Check if dimension should become a coordinate variable. */
-    if (!dim->coord_var)
-    {
-        NC_VAR_INFO_T *var;
-
-        /* Attempt to find a variable with the same name as the
-         * dimension in the current group. */
-        if ((retval = nc4_find_var(grp, dim->hdr.name, &var)))
+    /* Reform the coordinate variable. */
+    if (is_coord)
+        if ((retval = nc4_reform_coord_var(grp, var, dim)))
             return retval;
-
-        /* Check if we found a variable and the variable has the
-         * dimension in index 0. */
-        if (var && var->dim[0] == dim)
-        {
-            /* Sanity check */
-            assert(var->dimids[0] == dim->hdr.id);
-
-            /* Reform the coordinate variable. */
-            if ((retval = nc4_reform_coord_var(grp, var, dim)))
-                return retval;
-        }
-    }
 
     return NC_NOERR;
 }

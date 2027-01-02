@@ -291,6 +291,21 @@ nc4_find_dim_len(NC_GRP_INFO_T *grp, int dimid, size_t **len)
 }
 
 /**
+ * @internal Remember that a rename is about to change the file. Call
+ * this after the last check that can still refuse the rename.
+ *
+ * @param h5 Pointer to HDF5 file info struct.
+ */
+void
+nc4_mark_renamed(NC_FILE_INFO_T *h5)
+{
+    NC_HDF5_FILE_INFO_T *hdf5_info = (NC_HDF5_FILE_INFO_T *)h5->format_file_info;
+
+    hdf5_info->write_dimids = NC_TRUE;
+    hdf5_info->rename_pending = NC_TRUE;
+}
+
+/**
  * @internal Break a coordinate variable to separate the dimension and
  * the variable.
  *
@@ -345,9 +360,14 @@ nc4_break_coord_var(NC_GRP_INFO_T *grp, NC_VAR_INFO_T *coord_var,
     coord_h5var->dimscale = NC_FALSE;
     dim->coord_var = NULL;
 
-    /* Set state transition indicators */
-    coord_var->was_coord_var = NC_TRUE;
-    coord_var->became_coord_var = NC_FALSE;
+    /* The dataset, if there is one, is no longer a dimension scale. Its
+     * own scales are attached when the metadata is next written. */
+    if (coord_var->created)
+    {
+        if ((retval = remove_coord_atts(coord_h5var->hdf_datasetid)))
+            return retval;
+        ((NC_HDF5_DIM_INFO_T *)dim->format_dim_info)->lost_scale = NC_TRUE;
+    }
 
     return NC_NOERR;
 }
@@ -389,13 +409,14 @@ delete_dimscale_dataset(NC_GRP_INFO_T *grp, int dimid, NC_DIM_INFO_T *dim)
     hdf5_grp = (NC_HDF5_GRP_INFO_T *)grp->format_grp_info;
 
     /* Detach dimscale from any variables using it */
-    if ((retval = rec_detach_scales(grp, dimid, hdf5_dim->hdf_dimscaleid)) < 0)
+    if ((retval = rec_detach_scales(grp, dimid, hdf5_dim->hdf_dimscaleid)))
         return retval;
 
     /* Close the HDF5 dataset */
     if (H5Dclose(hdf5_dim->hdf_dimscaleid) < 0)
         return NC_EHDFERR;
     hdf5_dim->hdf_dimscaleid = 0;
+    hdf5_dim->lost_scale = NC_TRUE;
 
     /* Now delete the dataset. */
     if (H5Gunlink(hdf5_grp->hdf_grpid, dim->hdr.name) < 0)
@@ -418,10 +439,7 @@ delete_dimscale_dataset(NC_GRP_INFO_T *grp, int dimid, NC_DIM_INFO_T *dim)
 int
 nc4_reform_coord_var(NC_GRP_INFO_T *grp, NC_VAR_INFO_T *var, NC_DIM_INFO_T *dim)
 {
-    NC_HDF5_DIM_INFO_T *hdf5_dim;
-    NC_HDF5_GRP_INFO_T *hdf5_grp;
     NC_HDF5_VAR_INFO_T *hdf5_var;
-    int need_to_reattach_scales = 0;
     int retval = NC_NOERR;
 
     assert(grp && grp->format_grp_info && var && var->format_var_info &&
@@ -429,9 +447,10 @@ nc4_reform_coord_var(NC_GRP_INFO_T *grp, NC_VAR_INFO_T *var, NC_DIM_INFO_T *dim)
     LOG((3, "%s: dim->hdr.name %s var->hdr.name %s", __func__, dim->hdr.name,
          var->hdr.name));
 
-    /* Get HDF5-specific dim, group, and var info. */
-    hdf5_dim = (NC_HDF5_DIM_INFO_T *)dim->format_dim_info;
-    hdf5_grp = (NC_HDF5_GRP_INFO_T *)grp->format_grp_info;
+    /* The caller has deleted the dimscale-only dataset of the dim. */
+    assert(!((NC_HDF5_DIM_INFO_T *)dim->format_dim_info)->hdf_dimscaleid);
+
+    /* Get HDF5-specific var info. */
     hdf5_var = (NC_HDF5_VAR_INFO_T *)var->format_var_info;
 
     /* Detach dimscales from the [new] coordinate variable. */
@@ -493,43 +512,29 @@ nc4_reform_coord_var(NC_GRP_INFO_T *grp, NC_VAR_INFO_T *var, NC_DIM_INFO_T *dim)
         /* Release & reset the array tracking attached dimscales. */
         free(hdf5_var->dimscale_attached);
         hdf5_var->dimscale_attached = NULL;
-        need_to_reattach_scales++;
-    }
-
-    /* Use variable's dataset ID for the dimscale ID. */
-    if (hdf5_dim->hdf_dimscaleid && grp != NULL)
-    {
-        LOG((3, "closing and unlinking dimscale dataset %s", dim->hdr.name));
-        if (H5Dclose(hdf5_dim->hdf_dimscaleid) < 0)
-            BAIL(NC_EHDFERR);
-        hdf5_dim->hdf_dimscaleid = 0;
-
-        /* Now delete the dimscale's dataset (it will be recreated
-           later, if necessary). */
-        if (H5Gunlink(hdf5_grp->hdf_grpid, dim->hdr.name) < 0)
-            return NC_EDIMMETA;
     }
 
     /* Attach variable to dimension. */
     hdf5_var->dimscale = NC_TRUE;
     dim->coord_var = var;
 
-    /* Check if this variable used to be a coord. var */
-    if (need_to_reattach_scales || (var->was_coord_var && grp != NULL))
+    /* Turn the dataset, if there is one, into a dimension scale, where it
+     * is, so that its data and attributes stay. It is attached to the
+     * vars which use the dim when the metadata is next written. */
+    if (var->created)
     {
-        /* Reattach the scale everywhere it is used. (Recall that netCDF
-         * dimscales are always 1-D) */
-        if ((retval = rec_reattach_scales(grp->nc4_info->root_grp,
-                                          var->dimids[0], hdf5_var->hdf_datasetid)))
-            return retval;
+        htri_t attr_exists;
 
-        /* Set state transition indicator (cancels earlier
-         * transition). */
-        var->was_coord_var = NC_FALSE;
+        if (H5DSset_scale(hdf5_var->hdf_datasetid, var->hdr.name) < 0)
+            BAIL(NC_EHDFERR);
+
+        /* A scale has no scales of its own, so the dims of a
+         * multidimensional one are only known from this attribute. */
+        if ((attr_exists = H5Aexists(hdf5_var->hdf_datasetid, COORDINATES)) < 0)
+            BAIL(NC_EHDFERR);
+        if (!attr_exists && (retval = write_coord_dimids(var)))
+            BAIL(retval);
     }
-
-    /* Set state transition indicator */
-    var->became_coord_var = NC_TRUE;
 
 exit:
     return retval;

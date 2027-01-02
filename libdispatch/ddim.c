@@ -238,6 +238,11 @@ nc_inq_dim(int ncid, int dimid, char *name, size_t *lenp)
    due to the difficulty of exactly reproducing classic library
    behavior in this case.
 
+   If a variable of a netCDF-4/HDF5 file has the new name, but does not
+   have the dimension as its first dimension, the name must be at least
+   15 characters shorter than ::NC_MAX_NAME, because the variable is
+   then stored with a prefix.
+
    @param ncid NetCDF or group ID, from a previous call to nc_open(),
    nc_create(), nc_def_grp(), or associated inquiry functions such as
    nc_inq_ncid().
@@ -250,6 +255,7 @@ nc_inq_dim(int ncid, int dimid, char *name, size_t *lenp)
    @return ::NC_EBADID Not a valid ID.
    @return ::NC_EBADDIM Invalid dimension ID or name.
    @return ::NC_ENAMEINUSE String match to name in use
+   @return ::NC_EMAXNAME Name is too long.
    @return ::NC_ENOMEM Memory allocation (malloc) failure
    @return ::NC_EPERM Write to read only
    @return ::NC_ENOTINDEFINE Not in define mode and new name is longer

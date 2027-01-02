@@ -1601,6 +1601,11 @@ read_var(NC_GRP_INFO_T *grp, hid_t datasetid, const char *obj_name,
         BAIL(NC_ENOMEM);
     hdf5_var = (NC_HDF5_VAR_INFO_T *)var->format_var_info;
 
+    /* If the HDF5 name is not the netCDF name, a rename needs to know. */
+    if (strcmp(obj_name, finalname))
+        if (!(var->alt_name = strdup(obj_name)))
+            BAIL(NC_ENOMEM);
+
     /* Fill in what we already know. */
     hdf5_var->hdf_datasetid = datasetid;
     H5Iinc_ref(hdf5_var->hdf_datasetid); /* Increment number of objects using ID */
