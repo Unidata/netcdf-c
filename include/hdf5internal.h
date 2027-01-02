@@ -65,6 +65,7 @@ struct NCauth;
 typedef struct NC_HDF5_FILE_INFO {
    hid_t hdfid;
    unsigned transientid; /* counter for transient ids */
+   nc_bool_t write_dimids; /* A dim or var was renamed since the file was opened: write all dimids. */
    NCURI* uri; /* Parse of the incoming path, if url */
 #if defined(NETCDF_ENABLE_BYTERANGE)
    int byterange;
@@ -149,6 +150,9 @@ int nc4_close_hdf5_file(NC_FILE_INFO_T *h5, int abort, NC_memio *memio);
 int nc4_rec_grp_HDF5_del(NC_GRP_INFO_T *grp);
 int nc4_enddef_netcdf4_file(NC_FILE_INFO_T *h5);
 int nc4_HDF5_close_type(NC_TYPE_INFO_T* type);
+
+/* Remember that a rename is about to change the file. */
+void nc4_mark_renamed(NC_FILE_INFO_T *h5);
 
 /* Break & reform coordinate variables */
 int nc4_break_coord_var(NC_GRP_INFO_T *grp, NC_VAR_INFO_T *coord_var, NC_DIM_INFO_T *dim);

@@ -257,6 +257,8 @@ HDF5_rename_dim(int ncid, int dimid, const char *name)
     if (ncindexlookup(grp->dim, norm_name))
         return NC_ENAMEINUSE;
 
+    nc4_mark_renamed(h5);
+
     /* Check for renaming dimension w/o variable. */
     if (hdf5_dim->hdf_dimscaleid)
     {

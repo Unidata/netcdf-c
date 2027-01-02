@@ -1232,6 +1232,8 @@ NC4_rename_var(int ncid, int varid, const char *name)
         (h5->cmode & NC_CLASSIC_MODEL))
         return NC_ENOTINDEFINE;
 
+    nc4_mark_renamed(h5);
+
     /* Is there another dim with this name, for which this var will not
      * be a coord var? If so, we have to create a dim without a
      * variable for the old name. */

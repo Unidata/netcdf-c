@@ -148,7 +148,10 @@ sync_netcdf4_file(NC_FILE_INFO_T *h5)
     /* Write any metadata that has changed. */
     if (!h5->no_write)
     {
-        nc_bool_t bad_coord_order = NC_FALSE;
+        /* A rename changes the creation order of the datasets, so the
+         * dimids must be stored: they no longer follow from it. */
+        nc_bool_t bad_coord_order =
+            ((NC_HDF5_FILE_INFO_T *)h5->format_file_info)->write_dimids;
 
         /* Write any user-defined types. */
         if ((retval = nc4_rec_write_groups_types(h5->root_grp)))

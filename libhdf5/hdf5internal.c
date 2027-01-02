@@ -291,6 +291,20 @@ nc4_find_dim_len(NC_GRP_INFO_T *grp, int dimid, size_t **len)
 }
 
 /**
+ * @internal Remember that a rename is about to change the file. Call
+ * this after the last check that can still refuse the rename.
+ *
+ * @param h5 Pointer to HDF5 file info struct.
+ */
+void
+nc4_mark_renamed(NC_FILE_INFO_T *h5)
+{
+    NC_HDF5_FILE_INFO_T *hdf5_info = (NC_HDF5_FILE_INFO_T *)h5->format_file_info;
+
+    hdf5_info->write_dimids = NC_TRUE;
+}
+
+/**
  * @internal Break a coordinate variable to separate the dimension and
  * the variable.
  *
