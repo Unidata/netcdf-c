@@ -470,6 +470,10 @@ NC4_def_var(int ncid, const char *name, nc_type xtype, int ndims,
                 hdf5_dim->hdf_dimscaleid = 0;
                 hdf5_dim->lost_scale = NC_TRUE;
 
+                /* If nc_abort() drops the new var, the dim needs a
+                 * dimscale-only dataset again, as after a rename. */
+                ((NC_HDF5_FILE_INFO_T *)h5->format_file_info)->rename_pending = NC_TRUE;
+
                 /* Now delete the DIM_WITHOUT_VARIABLE dataset (it will be
                  * recreated later, if necessary). */
                 if (H5Gunlink(hdf5_grp->hdf_grpid, dim->hdr.name) < 0)

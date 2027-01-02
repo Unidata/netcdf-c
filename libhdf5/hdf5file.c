@@ -310,8 +310,9 @@ nc4_close_hdf5_file(NC_FILE_INFO_T *h5, int abort,  NC_memio *memio)
             return retval;
 
     /* A rename can't be taken back: datasets were moved in the file, and
-     * dimscales may be missing. Write those, but no other definition. If
-     * that fails, still close the file, then return the error. */
+     * dimscales may be missing. The same is true if an old dim got a new
+     * coord var. Write the dimscales, but no other definition. If that
+     * fails, still close the file, then return the error. */
     if (!h5->no_write && abort &&
         ((NC_HDF5_FILE_INFO_T *)h5->format_file_info)->rename_pending)
         rename_retval = nc4_rec_finish_renames(h5->root_grp);

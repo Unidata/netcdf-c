@@ -66,7 +66,7 @@ typedef struct NC_HDF5_FILE_INFO {
    hid_t hdfid;
    unsigned transientid; /* counter for transient ids */
    nc_bool_t write_dimids; /* A dim or var was renamed since the file was opened: write all dimids. */
-   nc_bool_t rename_pending; /* A dim or var was renamed since the last sync: the file may be incomplete. */
+   nc_bool_t rename_pending; /* A dim or var was renamed, or an old dim got a new coord var, since the last sync: the file may be incomplete. */
    NCURI* uri; /* Parse of the incoming path, if url */
 #if defined(NETCDF_ENABLE_BYTERANGE)
    int byterange;
