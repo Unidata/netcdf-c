@@ -275,9 +275,23 @@ HDF5_rename_dim(int ncid, int dimid, const char *name)
         assert(!dim->coord_var);
         LOG((3, "dim %s is a dim without variable", dim->hdr.name));
 
-        /* Delete the dimscale-only dataset. */
-        if ((retval = delete_dimscale_dataset(grp, dimid, dim)))
-            return retval;
+        if (is_coord)
+        {
+            /* The var will be the dimscale. Delete the dimscale-only
+             * dataset. */
+            if ((retval = delete_dimscale_dataset(grp, dimid, dim)))
+                return retval;
+        }
+        else
+        {
+            hid_t grpid = ((NC_HDF5_GRP_INFO_T *)grp->format_grp_info)->hdf_grpid;
+
+            /* Move the dimscale-only dataset. It stays attached to the
+             * vars which use the dim. */
+            if (H5Lmove(grpid, dim->hdr.name, grpid, norm_name, H5P_DEFAULT,
+                        H5P_DEFAULT) < 0)
+                return NC_EHDFERR;
+        }
     }
 
     /* Give the dimension its new name in metadata. UTF8 normalization
